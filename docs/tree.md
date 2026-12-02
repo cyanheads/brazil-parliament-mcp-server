@@ -1,6 +1,6 @@
 # brazil-parliament-mcp-server - Directory Structure
 
-Generated on: 2026-12-02 05:03:44
+Generated on: 2026-12-02 11:35:17
 
 ```text
 brazil-parliament-mcp-server/
@@ -25,6 +25,7 @@ brazil-parliament-mcp-server/
 │   └── settings.json
 ├── changelog/
 │   ├── 0.1.x/
+│   ├── 0.2.x/
 │   └── template.md
 ├── docs/
 │   └── design.md
@@ -135,12 +136,11 @@ brazil-parliament-mcp-server/
 │   ├── prune-musl-packages.ts
 │   ├── release-github.ts
 │   └── tree.ts
+├── skills/
+│   └── brazil-parliament-guide/
+│       └── SKILL.md
 ├── src/
 │   ├── mcp-server/
-│   │   ├── prompts/
-│   │   │   └── definitions/
-│   │   ├── resources/
-│   │   │   └── definitions/
 │   │   └── tools/
 │   │       ├── definitions/
 │   │       │   ├── get-bill.tool.ts
@@ -153,6 +153,7 @@ brazil-parliament-mcp-server/
 │   │       │   ├── search-speeches.tool.ts
 │   │       │   └── search-votes.tool.ts
 │   │       └── shared/
+│   │           ├── input-format.ts
 │   │           ├── page.ts
 │   │           └── source-credit.ts
 │   ├── services/
@@ -192,28 +193,24 @@ brazil-parliament-mcp-server/
 │   └── index.ts
 ├── tests/
 │   ├── bills/
-│   │   └── bill-contract.test.ts
+│   │   ├── bill-contract.test.ts
+│   │   └── bill-selectors.test.ts
 │   ├── expenses/
 │   │   ├── failure-logging.test.ts
 │   │   └── search-expenses.test.ts
-│   ├── fuzz/
-│   ├── integration/
 │   ├── members/
 │   │   ├── contract-fixtures.ts
 │   │   ├── member-contract.test.ts
 │   │   └── reference-contract.test.ts
-│   ├── prompts/
-│   ├── resources/
 │   ├── services/
 │   │   ├── camara-pages.test.ts
+│   │   ├── domain-validation-contract.test.ts
 │   │   ├── page-format.test.ts
 │   │   ├── parliament-redirects.test.ts
 │   │   ├── parliament-requests.test.ts
 │   │   └── tool-wire.ts
-│   ├── smoke/
 │   ├── speeches/
 │   │   └── search-speeches.test.ts
-│   ├── tools/
 │   └── votes/
 │       ├── vote-detail.test.ts
 │       └── vote-search.test.ts

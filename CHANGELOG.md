@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.2.0](changelog/0.2.x/0.2.0.md) — 2026-12-02
+
+Trace enacted laws back to the bills and votes that shaped them.
+
 ## [0.1.1](changelog/0.1.x/0.1.1.md) — 2026-12-01
 
 Search public records from Brazil’s Câmara dos Deputados and Senado Federal through nine read-only MCP tools.
