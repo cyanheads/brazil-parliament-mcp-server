@@ -1,0 +1,9 @@
+{
+  "brazil-parliament-mcp-server": {
+    "command": "npx",
+    "args": ["-y", "@cyanheads/brazil-parliament-mcp-server"],
+    "env": {
+      "MCP_TRANSPORT_TYPE": "stdio"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "brazil-parliament-mcp-server",
+  "version": "0.1.0",
+  "description": "Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.",
+  "author": {
+    "name": "Casey Hand",
+    "email": "casey@caseyjhand.com",
+    "url": "https://caseyjhand.com"
+  },
+  "homepage": "https://github.com/cyanheads/brazil-parliament-mcp-server#readme",
+  "repository": "https://github.com/cyanheads/brazil-parliament-mcp-server",
+  "license": "Apache-2.0",
+  "keywords": ["mcp", "mcp-server", "model-context-protocol", "brazil", "legislation", "parliament"],
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "brazil-parliament-mcp-server",
+    "shortDescription": "Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.",
+    "longDescription": "Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.",
+    "developerName": "cyanheads",
+    "category": "research",
+    "capabilities": ["Read"],
+    "websiteURL": "https://github.com/cyanheads/brazil-parliament-mcp-server",
+    "defaultPrompt": []
+  }
+}
