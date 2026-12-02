@@ -6,7 +6,7 @@ import type { Context } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
 import { clampLimit, type Page } from '../../mcp-server/tools/shared/page.js';
 import { isNotFound, isTransient, senadoGet, startOperation } from '../parliament-client.js';
-import { brasiliaDay, fold } from '../shared/parliament-wire.js';
+import { brasiliaDay, fold, plusMonths } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { type Speech, type SpeechRow, speechList } from './speech-list.js';
 
@@ -22,20 +22,16 @@ interface Search {
 }
 
 function calendarMonths(date: string, months: number) {
-  const d = new Date(`${date}T00:00:00Z`);
-  const day = d.getUTCDate();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() + months);
-  const year = d.getUTCFullYear(),
-    month = d.getUTCMonth();
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  d.setUTCDate(Math.min(day, last));
-  return d.toISOString().slice(0, 10);
+  return plusMonths(new Date(`${date}T00:00:00Z`), months)
+    .toISOString()
+    .slice(0, 10);
 }
 
 function windowFor(input: Search, today: string) {
   if (input.chamber === 'camara' && !input.member_id)
-    throw validationError('Câmara speech searches require member_id from brparl_search_members.');
+    throw validationError('Câmara speech searches require member_id from brparl_search_members.', {
+      reason: 'member_required',
+    });
   if (Boolean(input.start_date) !== Boolean(input.end_date))
     throw validationError('Provide both start_date and end_date for the speech window.');
   if (!input.member_id && !input.start_date)

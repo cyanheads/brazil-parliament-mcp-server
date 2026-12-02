@@ -142,7 +142,13 @@ export async function memberScope(
   if (input.legislature !== undefined && input.legislature !== legislature) {
     throw validationError(
       'in_office=true requires the current legislature. Omit legislature or use the current value.',
-      { legislature },
+      {
+        legislature,
+        reason: 'legislature_not_current',
+        recovery: {
+          hint: `Omit legislature, set it to ${legislature}, or set in_office to false for the historical roster.`,
+        },
+      },
     );
   }
   return { legislature, day };
@@ -166,11 +172,9 @@ export async function searchMemberRows(
       siglaPartido: input.party,
       siglaUf: input.state,
       siglaSexo: input.sex,
-      idLegislatura: legislature,
       ordenarPor: 'id',
       ordem: 'asc',
-      dataInicio: input.in_office ? day : undefined,
-      dataFim: input.in_office ? day : undefined,
+      ...(input.in_office ? { dataInicio: day, dataFim: day } : { idLegislatura: legislature }),
     };
     const size = 100;
     const load = (page: number) =>

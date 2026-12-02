@@ -164,6 +164,51 @@ it('joins orientation by date and sequence, and counts the complete open roll af
   );
 });
 
+it('counts credited Senado presence separately from absence and ballots', async () => {
+  const codes = ['P-NRV', 'MIS', 'P-OD', 'REP', 'MERC'];
+  upstream(
+    route(session, [
+      {
+        ...open,
+        codigoSessao: 32,
+        sequencialVotacao: undefined,
+        votos: [
+          ...codes.map((code, index) => member(index + 1, code)),
+          member(6, 'NCom'),
+          member(7, 'LS'),
+          member(8, 'Obstrução'),
+        ],
+      },
+    ]),
+  );
+  const query = { chamber: 'senado', id: '32/7' } as const;
+  const tallies = { present_no_vote: 5, absent: 2, obstruction: 1 };
+  success(
+    await runToolContract(getVoteTool, { ...query, position: 'absent' }),
+    {
+      vote: {
+        counted_tallies: tallies,
+        member_total: 8,
+        filtered_member_total: 2,
+        members: [{ position_code: 'NCom' }, { position_code: 'LS' }],
+      },
+    },
+    ['NCom', 'LS', 'present_no_vote'],
+  );
+  success(
+    await runToolContract(getVoteTool, { ...query, position: 'present_no_vote' }),
+    {
+      vote: {
+        counted_tallies: tallies,
+        member_total: 8,
+        filtered_member_total: 5,
+        members: codes.map((position_code) => ({ position_code, position: 'present_no_vote' })),
+      },
+    },
+    codes,
+  );
+});
+
 it('keeps secret attendance and published totals while excluding ballot codes and orientations', async () => {
   const http = upstream(
     route(
@@ -195,7 +240,7 @@ it('keeps secret attendance and published totals while excluding ballot codes an
         filtered_member_total: 3,
         members: [
           { id: '19', position_code: 'Votou', position: 'other' },
-          { id: '20', position_code: 'MIS', position: 'absent' },
+          { id: '20', position_code: 'MIS', position: 'present_no_vote' },
           { id: '21', position_code: 'Presidente', position: 'presiding' },
         ],
         published_tallies: [{ yes: 9, no: 2, abstain: null }],

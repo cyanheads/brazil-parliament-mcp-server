@@ -1,5 +1,6 @@
 /** brparl_search_members definition and public input contract. */
 import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import {
   memberRowSchema,
   memberScope,
@@ -23,6 +24,7 @@ const optionalFilter = z
 
 /** Search the current or historic Câmara and Senado rosters. */
 export const searchMembersTool = tool('brparl_search_members', {
+  title: 'Search Brazilian Members',
   description:
     'Find Brazilian deputies and senators by Portuguese parliamentary name, party, state, sex, or legislature. Request in_office for members currently in exercise. Use a returned chamber and ID with brparl_get_member.',
   annotations: {
@@ -62,6 +64,16 @@ export const searchMembersTool = tool('brparl_search_members', {
         'Guidance for empty, partial, or clamped results and caveats about historical party affiliations',
       ),
   },
+  errors: [
+    {
+      reason: 'legislature_not_current',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The requested legislature is historical and in_office is true.',
+      recovery:
+        'Omit legislature, use the current legislature, or set in_office to false for the historical roster.',
+      thrownBy: 'service',
+    },
+  ],
   async handler(input, ctx) {
     const signal = startOperation(ctx);
     const chambers = selectedChambers(input.chamber);

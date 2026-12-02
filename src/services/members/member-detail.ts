@@ -101,16 +101,17 @@ export const memberSections = [
   'external_mandates',
 ] as const;
 type Section = (typeof memberSections)[number];
-const allowedSections: Record<Chamber, readonly Section[]> = {
-  camara: [
-    'history',
-    'committees',
-    'party_history',
-    'professions',
-    'occupations',
-    'external_mandates',
-  ],
-  senado: ['committees', 'party_history', 'leaves'],
+/** The sections each chamber publishes, and the profile subroute each one reads. */
+const sectionPaths: Record<Chamber, Partial<Record<Section, string>>> = {
+  camara: {
+    history: 'historico',
+    party_history: 'historico',
+    committees: 'orgaos',
+    professions: 'profissoes',
+    occupations: 'ocupacoes',
+    external_mandates: 'mandatosExternos',
+  },
+  senado: { committees: 'comissoes', party_history: 'filiacoes', leaves: 'licencas' },
 };
 const termSchema = z.strictObject({
   legislature: z.int().positive().describe('Legislature number'),
@@ -313,13 +314,13 @@ function deputyRows<T extends z.ZodType>(ctx: Context, signal: AbortSignal, path
 async function deputySection(
   ctx: Context,
   signal: AbortSignal,
-  basePath: string,
+  path: string,
   section: Section,
 ): Promise<Sections> {
   switch (section) {
     case 'history':
     case 'party_history': {
-      const rows = await deputyRows(ctx, signal, `${basePath}/historico`, deputyHistory);
+      const rows = await deputyRows(ctx, signal, path, deputyHistory);
       if (section === 'party_history')
         return {
           party_history: rows.flatMap((row) => {
@@ -339,7 +340,6 @@ async function deputySection(
       };
     }
     case 'committees': {
-      const path = `${basePath}/orgaos`;
       const orgao = object({
         idOrgao: id,
         siglaOrgao: optionalText,
@@ -373,7 +373,7 @@ async function deputySection(
       const rows = await deputyRows(
         ctx,
         signal,
-        `${basePath}/profissoes`,
+        path,
         object({ titulo: optionalText, codTipoProfissao: optionalId }),
       );
       return { professions: rows.map((row) => ({ name: row.titulo, code: row.codTipoProfissao })) };
@@ -382,7 +382,7 @@ async function deputySection(
       const rows = await deputyRows(
         ctx,
         signal,
-        `${basePath}/ocupacoes`,
+        path,
         object({
           titulo: optionalText,
           entidade: optionalText,
@@ -406,7 +406,7 @@ async function deputySection(
       const rows = await deputyRows(
         ctx,
         signal,
-        `${basePath}/mandatosExternos`,
+        path,
         object({
           cargo: optionalText,
           municipio: optionalText,
@@ -434,12 +434,12 @@ async function deputySection(
 async function senatorSection(
   ctx: Context,
   signal: AbortSignal,
-  basePath: string,
+  path: string,
   section: Section,
 ): Promise<Sections> {
   switch (section) {
     case 'committees': {
-      const rows = await cachedRead(ctx, signal, 'senado', `${basePath}/comissoes`, committeeRows);
+      const rows = await cachedRead(ctx, signal, 'senado', path, committeeRows);
       return {
         committees: rows.map((row) => ({
           id: row.IdentificacaoComissao.CodigoComissao,
@@ -452,13 +452,7 @@ async function senatorSection(
       };
     }
     case 'party_history': {
-      const rows = await cachedRead(
-        ctx,
-        signal,
-        'senado',
-        `${basePath}/filiacoes`,
-        affiliationRows,
-      );
+      const rows = await cachedRead(ctx, signal, 'senado', path, affiliationRows);
       return {
         party_history: rows.map((row) => ({
           id: row.Partido.CodigoPartido,
@@ -470,7 +464,7 @@ async function senatorSection(
       };
     }
     case 'leaves': {
-      const rows = await cachedRead(ctx, signal, 'senado', `${basePath}/licencas`, leaveRows);
+      const rows = await cachedRead(ctx, signal, 'senado', path, leaveRows);
       return {
         leaves: rows.map((row) => ({
           code: row.Codigo,
@@ -486,18 +480,6 @@ async function senatorSection(
       throw new Error(`Unexpected Senate member section ${section}.`);
   }
 }
-
-const sectionPaths: Record<Chamber, Partial<Record<Section, string>>> = {
-  camara: {
-    history: 'historico',
-    party_history: 'historico',
-    committees: 'orgaos',
-    professions: 'profissoes',
-    occupations: 'ocupacoes',
-    external_mandates: 'mandatosExternos',
-  },
-  senado: { committees: 'comissoes', party_history: 'filiacoes', leaves: 'licencas' },
-};
 
 async function supplement<T>(
   ctx: Context,
@@ -521,31 +503,30 @@ export async function getMember(
   memberId: string,
   sections: Section[],
 ): Promise<z.infer<typeof memberResultSchema>> {
-  const unsupported = sections.filter((section) => !allowedSections[chamber].includes(section));
+  const unsupported = sections.filter((section) => sectionPaths[chamber][section] === undefined);
   if (unsupported.length)
     throw validationError(
       'Remove sections unsupported by the selected chamber and retry brparl_get_member.',
-      { sections: unsupported },
+      {
+        sections: unsupported,
+        reason: 'section_unsupported_for_chamber',
+        recovery: {
+          hint: `Remove these sections and retry: ${unsupported.join(', ')}.`,
+        },
+      },
     );
   const basePath = chamber === 'camara' ? `/deputados/${memberId}` : `/senador/${memberId}`;
   const base = chamber === 'camara' ? camaraBase : senadoBase;
   const sourceUrl = base + basePath;
   const sources = new Set([sourceUrl]);
-  const profile: Profile = {
-    chamber,
-    id: memberId,
-    name: '',
-    source_url: sourceUrl,
-    sections: {},
-    section_coverage: [],
-  };
+  let core: Omit<Profile, 'chamber' | 'id' | 'source_url' | 'sections' | 'section_coverage'>;
   try {
     if (chamber === 'camara') {
       const deputy = await cachedRead(ctx, signal, chamber, basePath, deputyDetail);
       if (deputy.id !== memberId)
         throw serviceUnavailable('The Câmara profile returned a different member ID.');
       const status = deputy.ultimoStatus;
-      Object.assign(profile, {
+      core = {
         civil_name: deputy.nomeCivil,
         name: status.nome,
         birth_date: deputy.dataNascimento,
@@ -555,13 +536,13 @@ export async function getMember(
         status: status.situacao,
         photo_url: status.urlFoto,
         email: institutionalEmail(chamber, status.email),
-      });
+      };
     } else {
       const senator = await cachedRead(ctx, signal, chamber, basePath, senateDetail);
       const person = senator.IdentificacaoParlamentar;
       if (person.CodigoParlamentar !== memberId)
         throw serviceUnavailable('The Senate profile returned a different member ID.');
-      Object.assign(profile, {
+      core = {
         civil_name: person.NomeCompletoParlamentar,
         name: person.NomeParlamentar,
         birth_date: senator.DadosBasicosParlamentar?.DataNascimento,
@@ -569,7 +550,7 @@ export async function getMember(
         state: person.UfParlamentar,
         photo_url: person.UrlFotoParlamentar,
         email: institutionalEmail(chamber, person.EmailParlamentar),
-      });
+      };
     }
   } catch (error) {
     ctx.signal.throwIfAborted();
@@ -583,12 +564,21 @@ export async function getMember(
     };
   }
 
+  const profile: Profile = {
+    chamber,
+    id: memberId,
+    source_url: sourceUrl,
+    ...core,
+    sections: {},
+    section_coverage: [],
+  };
   const tasks = sections.map((section) => {
-    sources.add(`${sourceUrl}/${sectionPaths[chamber][section]}`);
+    const path = `${basePath}/${sectionPaths[chamber][section]}`;
+    sources.add(base + path);
     return supplement(
       ctx,
       section,
-      (chamber === 'camara' ? deputySection : senatorSection)(ctx, signal, basePath, section),
+      (chamber === 'camara' ? deputySection : senatorSection)(ctx, signal, path, section),
     );
   });
   if (chamber === 'senado') {

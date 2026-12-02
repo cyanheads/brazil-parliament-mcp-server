@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import { httpStatusToErrorCode } from '@cyanheads/mcp-ts-core/utils';
+import { camaraBase, senadoAdminBase, senadoBase } from './shared/parliament-wire.js';
 import { RequestQueue } from './shared/request-queue.js';
 
 /** Scalar query parameters accepted by a fixed upstream route. */
@@ -18,17 +19,17 @@ interface GetOptions {
 const senateQueue = new RequestQueue(150);
 const sources = {
   camara: {
-    base: 'https://dadosabertos.camara.leg.br/api/v2',
+    base: camaraBase,
     queue: new RequestQueue(0),
     attemptMs: 15_000,
   },
   senado: {
-    base: 'https://legis.senado.leg.br/dadosabertos',
+    base: senadoBase,
     queue: senateQueue,
     attemptMs: 20_000,
   },
   admin: {
-    base: 'https://adm.senado.gov.br/adm-dadosabertos',
+    base: senadoAdminBase,
     queue: senateQueue,
     attemptMs: 20_000,
   },
@@ -49,6 +50,7 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
         'ano',
         'keywords',
         'idDeputadoAutor',
+        'codTema',
         'autor',
         'siglaUfAutor',
         'dataApresentacaoInicio',
@@ -93,6 +95,10 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
         'termo',
         'autor',
         'tramitando',
+        'codigoParlamentarAutor',
+        'codAssuntoEspecifico',
+        'numeroNorma',
+        'anoNorma',
         'dataInicioApresentacao',
         'dataFimApresentacao',
       ],
@@ -123,6 +129,8 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
 const toolDeadlines = new WeakMap<Context, AbortSignal>();
 const retryStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+const htmlType = /(?:text\/html|application\/xhtml\+xml)/i;
+const upstreamErrorEnvelope = z.object({ code: z.number().int().optional() });
 const senadoFileAliases = new Map([
   ['/senador/partidos', 'ListaPartidos.json'],
   ['/comissao/lista/colegiados', 'ListaColegiados.json'],
@@ -261,9 +269,7 @@ async function get(
             let upstreamCode: number | undefined;
             if (/json/i.test(response.headers.get('content-type') ?? '')) {
               try {
-                const envelope = z
-                  .object({ code: z.number().int().optional() })
-                  .safeParse(await response.json());
+                const envelope = upstreamErrorEnvelope.safeParse(await response.json());
                 if (envelope.success) upstreamCode = envelope.data.code;
               } catch (error) {
                 if (!(error instanceof SyntaxError)) throw error;
@@ -273,9 +279,7 @@ async function get(
             }
             const retryAfter =
               status === 429 ? retryAfterSeconds(response.headers.get('retry-after')) : undefined;
-            const html = /(?:text\/html|application\/xhtml\+xml)/i.test(
-              response.headers.get('content-type') ?? '',
-            );
+            const html = htmlType.test(response.headers.get('content-type') ?? '');
             const code =
               status === 401 || status === 403 || (status === 404 && html)
                 ? JsonRpcErrorCode.ServiceUnavailable
@@ -308,9 +312,7 @@ async function get(
         if (response.headers.has('deprecation'))
           ctx.log.warning('Upstream route is deprecated.', { source, route: family });
         if (
-          /(?:text\/html|application\/xhtml\+xml)/i.test(
-            response.headers.get('content-type') ?? '',
-          ) ||
+          htmlType.test(response.headers.get('content-type') ?? '') ||
           /^\s*<(?:!doctype\s+html|html\b)/i.test(body)
         ) {
           throw routeError(

@@ -12,7 +12,12 @@ import {
   clampLimit,
   type Page,
 } from '../../mcp-server/tools/shared/page.js';
-import { compareBillIds, parseBillIdentifier, positiveId } from '../bills/bill-record.js';
+import {
+  compareBillIds,
+  parseBillIdentifier,
+  parseCamaraBillId,
+  positiveId,
+} from '../bills/bill-record.js';
 import { resolveBill } from '../bills/resolve-bill.js';
 import { isTransient, startOperation } from '../parliament-client.js';
 import { brasiliaDay, plusMonths } from '../shared/parliament-wire.js';
@@ -23,10 +28,10 @@ import { type VoteRow, voteSources } from './vote-row.js';
 interface VoteSearch {
   bill?: string | undefined;
   body?: string | undefined;
-  chamber?: Chamber | 'both' | undefined;
+  chamber: Chamber | 'both';
   end_date?: string | undefined;
   limit?: number | undefined;
-  offset?: number | undefined;
+  offset: number;
   senator_id?: string | undefined;
   start_date?: string | undefined;
 }
@@ -55,13 +60,17 @@ function within(date: string, first?: string, last?: string) {
 
 /** Search vote records with Câmara first and Senado second in combined pages. */
 export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page<VoteRow>> {
-  const chamber = input.chamber ?? 'both';
-  const offset = input.offset ?? 0;
+  const { chamber, offset } = input;
   const { limit, notice } = clampLimit(input.limit, 25, 100);
   const start = input.start_date?.trim() || undefined;
   const end = input.end_date?.trim() || undefined;
   const billText = input.bill?.trim();
-  const bill = billText ? parseBillIdentifier(billText)?.canonical : undefined;
+  const camaraBillId = billText ? parseCamaraBillId(billText) : undefined;
+  const bill = camaraBillId
+    ? `camara:${camaraBillId}`
+    : billText
+      ? parseBillIdentifier(billText)?.canonical
+      : undefined;
   const bodyText = input.body?.trim();
   const plenary = bodyText?.toLowerCase() === 'plenary';
   const bodyId = plenary ? '180' : positiveId(bodyText);
@@ -69,15 +78,19 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const senator = positiveId(senatorText);
   if (billText && !bill)
     throw validationError('Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.');
+  if (camaraBillId && (chamber === 'senado' || senator))
+    throw validationError('Use Câmara scope without senator_id for a camara: bill selector.');
   if (bodyText && !bodyId)
-    throw validationError('Pass body=plenary or a Câmara body ID to brparl_search_votes.');
+    throw validationError('Pass body=plenary or a Câmara body ID to brparl_search_votes.', {
+      reason: 'body_format',
+    });
   if (senatorText && !senator)
     throw validationError('Pass a positive Senado senator_id to brparl_search_votes.');
   if (Boolean(start) !== Boolean(end))
     throw validationError('Pass start_date and end_date together to brparl_search_votes.');
 
   const camaraSupported = chamber !== 'senado' && !senator;
-  const senadoSupported = chamber !== 'camara' && (!bodyId || plenary);
+  const senadoSupported = chamber !== 'camara' && !camaraBillId && (!bodyId || plenary);
   if (!camaraSupported && !senadoSupported)
     throw validationError(
       'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
@@ -193,6 +206,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
                       known &&
                       row.id === senator &&
                       row.position !== 'absent' &&
+                      row.position !== 'present_no_vote' &&
                       row.position !== 'presiding',
                   )),
             )
@@ -268,9 +282,11 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const notices = notice ? [notice] : [];
   if (total === 0)
     notices.push(
-      bill
-        ? 'Symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.'
-        : 'Widen the dates or look up a body with brparl_list_reference and topic=committees.',
+      camaraBillId && !resolved?.records.camara
+        ? 'Câmara did not return a proposition for this exact ID. Check the identifier in brparl_search_bills.'
+        : bill
+          ? 'Symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.'
+          : 'Widen the dates or look up a body with brparl_list_reference and topic=committees.',
     );
   if (unknownAlignment && offset > 0)
     notices.push(

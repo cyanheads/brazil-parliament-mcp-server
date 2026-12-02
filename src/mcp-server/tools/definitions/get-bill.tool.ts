@@ -6,6 +6,7 @@ import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { stageSchema } from '../../../services/bills/bill-stage.js';
 import { getBill } from '../../../services/bills/get-bill.js';
+import { optionalDecimalInput } from '../shared/input-format.js';
 import { formatResult } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
@@ -19,14 +20,15 @@ export const getBillTool = tool('brparl_get_bill', {
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.strictObject({
     chamber: chamber.optional().describe('Chamber for a chamber-specific bill ID.'),
-    id: z
-      .string()
-      .optional()
-      .describe('Positive decimal ID from brparl_search_bills. Pass chamber too.'),
+    id: optionalDecimalInput.describe(
+      'Positive decimal ID from brparl_search_bills. Pass chamber too.',
+    ),
     identifier: z
       .string()
       .optional()
-      .describe('Bill type, number, and year, such as PL 2338/2023.'),
+      .describe(
+        'Bill citation such as PL nº 2.338/2023 or an exact Câmara selector from bill search such as camara:2645231.',
+      ),
     include_related: z
       .boolean()
       .default(true)
@@ -94,6 +96,13 @@ export const getBillTool = tool('brparl_get_bill', {
       ),
   },
   errors: [
+    {
+      reason: 'selector_conflict',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'Bill selectors conflict or the chamber and ID pair is incomplete.',
+      recovery: 'Send only the bill identifier or both chamber and ID.',
+      thrownBy: 'service',
+    },
     {
       reason: 'ambiguous_bill',
       code: JsonRpcErrorCode.ValidationError,

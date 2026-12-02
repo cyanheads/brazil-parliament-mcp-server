@@ -139,7 +139,16 @@ function publishedRoll(
   input: MemberFilters,
   includeTally: boolean,
 ) {
-  const tally = { yes: 0, no: 0, abstain: 0, obstruction: 0, absent: 0, presiding: 0, other: 0 };
+  const tally: Record<VotePosition, number> = {
+    yes: 0,
+    no: 0,
+    abstain: 0,
+    obstruction: 0,
+    absent: 0,
+    present_no_vote: 0,
+    presiding: 0,
+    other: 0,
+  };
   const party = fold(input.party?.trim() ?? '');
   const state = fold(input.state?.trim() ?? '');
   const kept: VoteMember[] = [];
@@ -377,6 +386,7 @@ export async function getVote(
   if (!identity) {
     throw validationError(
       'Pass a Câmara item-sequence ID or a Senado session/session-vote ID matching chamber to brparl_get_vote.',
+      { reason: 'vote_id_format' },
     );
   }
   const signal = startOperation(ctx);

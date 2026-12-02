@@ -1,0 +1,331 @@
+/**
+ * @fileoverview Bill search filters and exact selectors through the MCP tool contract.
+ * @module tests/bills/bill-selectors.test
+ */
+import { z } from '@cyanheads/mcp-ts-core';
+import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
+import { expect, it } from 'vitest';
+import { getBillTool } from '@/mcp-server/tools/definitions/get-bill.tool.js';
+import { getVoteTool } from '@/mcp-server/tools/definitions/get-vote.tool.js';
+import { searchBillsTool } from '@/mcp-server/tools/definitions/search-bills.tool.js';
+import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
+import {
+  camara,
+  route,
+  senado,
+  success,
+  upstream,
+  wireText,
+} from '../members/contract-fixtures.js';
+
+const propositions = `${camara}/proposicoes`;
+const processes = `${senado}/processo`;
+const bill = { id: 801, siglaTipo: 'PL', numero: 2338, ano: 2023 };
+const report = { id: 802, siglaTipo: 'PRL', numero: 2, ano: 0 };
+
+it('keeps quoted Câmara name search and treats blank date endpoints as omitted', async () => {
+  upstream(route(propositions, { dados: [bill] }, { query: { autor: '"Maria"' }, total: 1 }));
+  const result = await runToolContract(searchBillsTool, {
+    chamber: 'camara',
+    author: ' Maria ',
+    start_date: ' ',
+    end_date: '',
+  });
+  success(
+    result,
+    {
+      items: [{ identifier: 'PL 2338/2023' }],
+      coverage: [{ chamber: 'camara', status: 'ok', total: 1 }],
+    },
+    ['PL 2338/2023'],
+  );
+});
+
+it('retains mixed Câmara rows, detail and related records with year zero', async () => {
+  const mock = upstream(
+    route(propositions, { dados: [bill, report] }, { total: 2 }),
+    route(`${propositions}/802`, { dados: report }),
+    route(`${propositions}/802/autores`, { dados: [] }),
+    route(`${propositions}/802/tramitacoes`, { dados: [] }),
+    route(`${propositions}/802/relacionadas`, {
+      dados: [bill, { ...report, id: 803, ano: '0' }],
+    }),
+    route(`${propositions}/802/votacoes`, { dados: [] }),
+  );
+  const result = await runToolContract(searchBillsTool, { chamber: 'camara', offset: 1, limit: 1 });
+  success(
+    result,
+    { items: [{ id: '802', identifier: 'camara:802', type: 'PRL' }], total: 2, next_offset: null },
+    ['camara:802'],
+  );
+
+  for (const selector of [
+    { identifier: 'camara:802' },
+    { chamber: 'camara', id: '802' },
+  ] as const) {
+    success(
+      await runToolContract(getBillTool, selector),
+      {
+        stages: [
+          {
+            identifier: 'camara:802',
+            related_bills: [
+              { identifier: 'PL 2338/2023' },
+              { identifier: 'camara:803', type: 'PRL' },
+            ],
+            section_coverage: { related_bills: { status: 'ok', total: 2 } },
+          },
+        ],
+      },
+      ['camara:802', 'camara:803', 'PRL'],
+    );
+  }
+  success(
+    await runToolContract(searchVotesTool, { bill: 'camara:802' }),
+    {
+      total: 0,
+      coverage: [
+        { chamber: 'camara', status: 'ok', applied_scope: { bill: 'camara:802' } },
+        { chamber: 'senado', status: 'unsupported_filter' },
+      ],
+    },
+    ['camara:802', 'unsupported_filter'],
+  );
+  expect(mock.calls.map(({ request }) => new URL(request.url).pathname)).toContain(
+    '/api/v2/proposicoes/802/votacoes',
+  );
+  const invalid = await runToolContract(searchVotesTool, { chamber: 'senado', bill: 'camara:802' });
+  expect(invalid.structuredContent).toMatchObject({ error: { code: -32007 } });
+  expect(wireText(invalid)).toContain('Use Câmara scope');
+});
+
+it('keeps the exact-detail identity guard for a year-zero bill', async () => {
+  upstream(route(`${propositions}/802`, { dados: { ...report, id: 803 } }));
+  const result = await runToolContract(getBillTool, { identifier: 'camara:802' });
+  expect(result.structuredContent).toMatchObject({ error: { code: -32000 } });
+  expect(wireText(result)).toContain('differs from the requested bill ID');
+});
+
+it('gives exact-selector recovery when the Câmara proposition does not exist', async () => {
+  const mock = upstream(route(`${propositions}/802`, {}, { status: 404 }));
+  const result = await runToolContract(getBillTool, { identifier: ' CAMARA:000802 ' });
+  success(
+    result,
+    {
+      found: false,
+      coverage: [
+        {
+          chamber: 'camara',
+          status: 'not_found_under_known_numbers',
+          identifiers_tried: ['camara:802'],
+        },
+      ],
+      guidance: expect.stringContaining('exact Câmara identifier'),
+    },
+    ['camara:802', 'exact Câmara identifier'],
+  );
+  success(
+    await runToolContract(searchVotesTool, { bill: 'camara:802' }),
+    { total: 0, notice: expect.stringContaining('did not return a proposition for this exact ID') },
+    ['did not return a proposition for this exact ID'],
+  );
+  expect(mock.calls.map(({ request }) => new URL(request.url).pathname)).toEqual([
+    '/api/v2/proposicoes/802',
+    '/api/v2/proposicoes/802',
+  ]);
+});
+
+it('normalizes Câmara author and subject codes and preserves totals past the end', async () => {
+  const mock = upstream(
+    route(
+      propositions,
+      { dados: [bill] },
+      {
+        total: 1,
+        query: { idDeputadoAutor: '25', codTema: '40' },
+      },
+    ),
+  );
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'camara',
+      author_id: ' 0025 ',
+      subject: '040',
+      offset: 4,
+      limit: 101,
+    }),
+    {
+      items: [],
+      total: 1,
+      limit: 100,
+      next_offset: null,
+      coverage: [{ applied_scope: { author_id: '25', subject: '40' } }],
+    },
+    ['author_id', '25', 'subject', '40', 'capped'],
+  );
+  const invalid = await runToolContract(searchBillsTool, { subject: '40' });
+  expect(invalid.structuredContent).toMatchObject({ error: { code: -32007 } });
+  expect(wireText(invalid)).toContain('Select Câmara or Senado explicitly');
+  expect(mock.calls).toHaveLength(1);
+});
+
+it('uses the Senado member and subject parameters without replacing its progress default', async () => {
+  upstream(
+    route(processes, [], {
+      query: { codigoParlamentarAutor: '825', codAssuntoEspecifico: '146', tramitando: 'S' },
+    }),
+  );
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'senado',
+      author_id: '825',
+      subject: '146',
+    }),
+    {
+      total: 0,
+      notice: expect.stringContaining('Check the author or subject code'),
+      coverage: [
+        {
+          chamber: 'senado',
+          status: 'ok',
+          total: 0,
+          applied_scope: { author_id: '825', subject: '146', in_progress: true },
+        },
+      ],
+    },
+    ['author_id', '825', 'subject', '146', 'Check the author or subject code'],
+  );
+});
+
+it('suggests checking the law citation when a generated norm search is empty', async () => {
+  upstream(route(processes, [], { query: { numeroNorma: '14133', anoNorma: '2021' } }));
+  success(
+    await runToolContract(searchBillsTool, { norm_number: '14.133', norm_year: 2021 }),
+    { total: 0, notice: expect.stringContaining('Check the law number and year') },
+    ['Check the law number and year'],
+  );
+});
+
+it('returns enacted-law process identity and coverage using either norm filter', async () => {
+  upstream({
+    method: 'GET',
+    match(request) {
+      const url = new URL(request.url);
+      return (
+        url.origin + url.pathname === processes &&
+        !url.searchParams.has('tramitando') &&
+        (url.searchParams.get('numeroNorma') === '14133' ||
+          url.searchParams.get('anoNorma') === '2021')
+      );
+    },
+    respond: Response.json(
+      [
+        {
+          id: 7823403,
+          identificacao: 'PL 4253/2020 (Substitutivo-CD)',
+          normaGerada: 'Lei nº 14.133 de 01/04/2021',
+        },
+      ],
+      { headers: { 'cache-control': 'no-store' } },
+    ),
+  });
+  for (const [input, scope] of [
+    [{ norm_number: '14.133' }, { norm_number: '14133' }],
+    [{ norm_year: 2021 }, { norm_year: 2021 }],
+  ] as const) {
+    success(
+      await runToolContract(searchBillsTool, input),
+      {
+        items: [
+          {
+            id: '7823403',
+            identifier: 'PL 4253/2020',
+            published_identifier: 'PL 4253/2020 (Substitutivo-CD)',
+            generated_norm: { label: 'Lei nº 14.133 de 01/04/2021' },
+          },
+        ],
+        coverage: [
+          { chamber: 'camara', status: 'unsupported_filter' },
+          { chamber: 'senado', status: 'ok', total: 1, applied_scope: scope },
+        ],
+      },
+      ['7823403', 'Substitutivo-CD', 'Lei nº 14.133', ...Object.keys(scope)],
+    );
+  }
+});
+
+it('accepts a full Brazilian citation while querying by canonical bill number', async () => {
+  upstream(
+    route(propositions, { dados: [bill] }, { total: 1, query: { numero: '2338' } }),
+    route(processes, [], { query: { numero: '2338' } }),
+    route(`${propositions}/801`, { dados: bill }),
+    route(`${propositions}/801/autores`, { dados: [] }),
+    route(`${propositions}/801/tramitacoes`, { dados: [] }),
+    route(`${propositions}/801/votacoes`, { dados: [] }),
+  );
+  const numberSearch = await runToolContract(searchBillsTool, {
+    chamber: 'camara',
+    number: '2.338',
+  });
+  success(numberSearch, { items: [{ identifier: 'PL 2338/2023' }] }, ['PL 2338/2023']);
+  expect(wireText(numberSearch)).not.toContain('activity_window_days');
+  success(
+    await runToolContract(getBillTool, {
+      identifier: 'Projeto de Lei nº 2.338, de 2023',
+      include_related: false,
+    }),
+    { stages: [{ identifier: 'PL 2338/2023' }] },
+    ['PL 2338/2023'],
+  );
+  success(
+    await runToolContract(searchVotesTool, { chamber: 'camara', bill: 'PL n.º 2.338/2023' }),
+    { total: 0, coverage: [{ applied_scope: { bill: 'PL 2338/2023' } }] },
+    ['PL 2338/2023'],
+  );
+});
+
+it('advertises the date and ID formats while accepting existing whitespace and leading zeros', () => {
+  const pattern = { pattern: expect.any(String) };
+  const dates = { start_date: pattern, end_date: pattern };
+  expect(z.toJSONSchema(searchBillsTool.input, { io: 'input' })).toMatchObject({
+    properties: dates,
+  });
+  expect(z.toJSONSchema(searchVotesTool.input, { io: 'input' })).toMatchObject({
+    properties: { ...dates, senator_id: pattern },
+  });
+  for (const tool of [getBillTool, getVoteTool]) {
+    expect(z.toJSONSchema(tool.input, { io: 'input' })).toMatchObject({
+      properties: { id: pattern },
+    });
+  }
+  expect(getBillTool.input.safeParse({ chamber: 'camara', id: ' 00801 ' }).success).toBe(true);
+  expect(getVoteTool.input.safeParse({ chamber: 'camara', id: ' 00801 - 002 ' }).success).toBe(
+    true,
+  );
+  expect(
+    searchVotesTool.input.safeParse({ start_date: ' 2024-02-29 ', senator_id: ' 00825 ' }).success,
+  ).toBe(true);
+});
+
+it.each(['23.38', '2..338', '0.000', '14133-2'])(
+  'rejects malformed norm number %s locally',
+  async (norm_number) => {
+    const mock = upstream();
+    const result = await runToolContract(searchBillsTool, { norm_number });
+    expect(result.structuredContent).toMatchObject({ error: { code: -32007 } });
+    expect(wireText(result)).toContain('Use a positive norm_number');
+    expect(mock.calls).toHaveLength(0);
+  },
+);
+
+it.each([
+  { chamber: 'camara', norm_year: 2021 },
+  { author_state: 'SP', norm_number: '14133' },
+  { chamber: 'camara', norm_number: '14133', author_id: '25' },
+] as const)('rejects norm filters that leave no applicable chamber (%j)', async (input) => {
+  const mock = upstream();
+  const result = await runToolContract(searchBillsTool, input);
+  expect(result.structuredContent).toMatchObject({ error: { code: -32007 } });
+  expect(wireText(result)).toContain('brparl_search_bills');
+  expect(mock.calls).toHaveLength(0);
+});

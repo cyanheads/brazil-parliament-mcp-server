@@ -1,5 +1,6 @@
 /** brparl_get_member definition and public input contract. */
 import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import {
   getMember,
   memberResultSchema,
@@ -11,6 +12,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 
 /** Resolve one parliamentary ID and read its selected supplementary records. */
 export const getMemberTool = tool('brparl_get_member', {
+  title: 'Get Brazilian Member',
   description:
     'Read a Brazilian deputy or senator by chamber and member ID, including former senators. Request optional history, committees, affiliations, leaves, professions, occupations, or external mandates as applicable. Find member IDs with brparl_search_members.',
   annotations: {
@@ -42,6 +44,15 @@ export const getMemberTool = tool('brparl_get_member', {
       .optional()
       .describe('Unavailable supplementary section names when the core profile is available'),
   },
+  errors: [
+    {
+      reason: 'section_unsupported_for_chamber',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The requested member section is unavailable for the selected chamber.',
+      recovery: 'Remove the unsupported sections or select a chamber that publishes them.',
+      thrownBy: 'service',
+    },
+  ],
   async handler({ chamber, id, sections }, ctx) {
     const result = await getMember(ctx, startOperation(ctx), chamber, id, sections);
     const unavailable = result.member?.section_coverage

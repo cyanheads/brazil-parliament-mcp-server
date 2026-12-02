@@ -17,6 +17,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 
 /** Browse the official codes and published labels accepted by other Parliament tools. */
 export const listReferenceTool = tool('brparl_list_reference', {
+  title: 'List Brazilian Parliament Reference',
   description:
     'List official Câmara and Senado reference terms for chambers, bill types, situations, subjects, parties, committees, legislatures, vote codes, expense categories, or states. Use the published codes and abbreviations when filtering other brparl tools.',
   annotations: {

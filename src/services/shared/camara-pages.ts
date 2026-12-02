@@ -2,13 +2,13 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import { camaraGet, type ParliamentQuery, startOperation } from '../parliament-client.js';
+import { camaraBase } from './parliament-wire.js';
 import { projectionFreshness } from './projection-cache.js';
 
 const envelopeSchema = z.object({
   dados: z.array(z.unknown()),
   links: z.array(z.object({ rel: z.string(), href: z.string() })).optional(),
 });
-const base = 'https://dadosabertos.camara.leg.br/api/v2';
 const positiveInteger = /^[1-9]\d*$/;
 const pageSize = 100;
 const maxConcurrentPages = 4;
@@ -26,12 +26,12 @@ function inconsistentPage() {
 }
 
 function readNext(href: string, path: string, page: number, size: number): number {
-  const url = URL.parse(href, base + path);
+  const url = URL.parse(href, camaraBase + path);
   const next = url?.searchParams.get('pagina');
   if (
     !url ||
-    url.origin !== new URL(base).origin ||
-    url.pathname !== new URL(base + path).pathname ||
+    url.origin !== new URL(camaraBase).origin ||
+    url.pathname !== new URL(camaraBase + path).pathname ||
     url.username ||
     url.password ||
     !next ||

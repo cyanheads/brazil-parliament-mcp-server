@@ -3,6 +3,7 @@
  * @module mcp-server/tools/definitions/search-speeches
  */
 import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { searchSpeeches } from '../../../services/speeches/search-speeches.js';
 import { speechRow } from '../../../services/speeches/speech-list.js';
 import { formatResult, pageInputs, pageSchema } from '../shared/page.js';
@@ -11,6 +12,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 const optionalString = <T extends z.ZodType<string>>(schema: T) =>
   z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), schema.optional());
 export const searchSpeechesTool = tool('brparl_search_speeches', {
+  title: 'Search Brazilian Speeches',
   description:
     'Read Portuguese speeches by a deputy or senator, or read all Senado plenary speeches within one month. Search the specified window with contains. Request include_text for complete verbatim transcripts.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
@@ -51,6 +53,15 @@ export const searchSpeechesTool = tool('brparl_search_speeches', {
       .optional()
       .describe('Publication lag, incomplete transcript coverage or paging guidance.'),
   },
+  errors: [
+    {
+      reason: 'member_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A Câmara speech search omits member_id.',
+      recovery: 'Find a deputy with brparl_search_members and pass their ID as member_id.',
+      thrownBy: 'service',
+    },
+  ],
   async handler(input, ctx) {
     const { notice, ...page } = await searchSpeeches(ctx, input);
     if (notice) ctx.enrich.notice(notice);

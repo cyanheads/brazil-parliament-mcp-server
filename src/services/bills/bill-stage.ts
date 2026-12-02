@@ -32,6 +32,7 @@ const relatedSchema = z
   .object({
     id: z.string().optional().describe('Published ID for the related record.'),
     identifier: z.string().optional().describe('Published bill identifier.'),
+    type: z.string().optional().describe('Published legislative document type abbreviation.'),
     relation: z
       .string()
       .optional()
@@ -166,7 +167,7 @@ export function camaraAuthor(raw: z.infer<typeof camaraAuthorSchema>): BillAutho
 /** Project an explicitly related Câmara bill without assigning an undocumented relation. */
 export function camaraRelated(raw: z.infer<typeof camaraListRow>): RelatedBill {
   const row = camaraBill(raw);
-  return { id: row.id, identifier: row.identifier, source_url: row.source_url };
+  return { id: row.id, identifier: row.identifier, type: row.type, source_url: row.source_url };
 }
 
 /** Project a Câmara procedural step. */

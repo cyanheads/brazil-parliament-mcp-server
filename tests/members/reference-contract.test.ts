@@ -191,3 +191,22 @@ it('exposes bundled coverage and vote positions without an upstream lookup', asy
   expect(wireText(invalid)).toContain('offset');
   expect(http.calls).toHaveLength(0);
 });
+
+it('lists credited Senado attendance alongside the distinct absence and obstruction codes', async () => {
+  const http = upstream();
+  const present = ['P-NRV', 'MIS', 'P-OD', 'REP', 'MERC'];
+  success(
+    await runToolContract(listReferenceTool, { chamber: 'senado', topic: 'vote_codes' }),
+    {
+      items: expect.arrayContaining([
+        ...present.map((raw_code) =>
+          expect.objectContaining({ details: { raw_code, position: 'present_no_vote' } }),
+        ),
+        expect.objectContaining({ details: { raw_code: 'NCom', position: 'absent' } }),
+        expect.objectContaining({ details: { raw_code: 'Obstrução', position: 'obstruction' } }),
+      ]),
+    },
+    [...present, 'present_no_vote'],
+  );
+  expect(http.calls).toHaveLength(0);
+});

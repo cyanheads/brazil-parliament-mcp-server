@@ -2,6 +2,7 @@
 import { z } from '@cyanheads/mcp-ts-core';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import { positiveId } from '../bills/bill-record.js';
+import { camaraBase, senadoBase } from '../shared/parliament-wire.js';
 
 export const voteBillSchema = z.object({
   id: z.string().optional().describe('Chamber-specific proposition or process ID.'),
@@ -69,7 +70,7 @@ export function voteIdentity(chamber: Chamber, input: string) {
 }
 
 export const voteSources = {
-  camara: 'https://dadosabertos.camara.leg.br/api/v2/votacoes',
-  senado: 'https://legis.senado.leg.br/dadosabertos/votacao',
-  orientations: 'https://legis.senado.leg.br/dadosabertos/plenario/votacao/orientacaoBancada',
+  camara: `${camaraBase}/votacoes`,
+  senado: `${senadoBase}/votacao`,
+  orientations: `${senadoBase}/plenario/votacao/orientacaoBancada`,
 };

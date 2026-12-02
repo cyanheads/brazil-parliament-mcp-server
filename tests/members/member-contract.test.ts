@@ -1,6 +1,6 @@
 /** Member roster and profile contracts with synthetic official wire shapes. */
 import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { getMemberTool } from '@/mcp-server/tools/definitions/get-member.tool.js';
 import { searchMembersTool } from '@/mcp-server/tools/definitions/search-members.tool.js';
 import { camara, route, senado, success, upstream, wireText } from './contract-fixtures.js';
@@ -21,6 +21,171 @@ const senateMember = {
     SegundaLegislaturaDoMandato: { NumeroLegislatura: 56 },
   },
 };
+
+afterEach(() => vi.useRealTimers());
+
+function currentCalendar() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-03T01:00:00Z'));
+  return route(`${camara}/legislaturas`, {
+    dados: [{ id: 57, dataInicio: '2023-02-01', dataFim: '2027-01-31' }],
+  });
+}
+
+it('uses legislature-only filters for a historical Câmara roster', async () => {
+  const http = upstream(
+    route(
+      `${camara}/deputados`,
+      { dados: [deputy, { ...deputy, siglaPartido: 'YZ', situacao: 'Vacância' }] },
+      { total: 2 },
+    ),
+  );
+  const result = await runToolContract(searchMembersTool, { chamber: 'camara', legislature: 56 });
+  success(
+    result,
+    {
+      items: [
+        { id: '21', legislature: 56, party: 'EX' },
+        { id: '21', legislature: 56, party: 'YZ', status: 'Vacância' },
+      ],
+      total: 2,
+      next_offset: null,
+    },
+    ['Deputada Sintética', 'EX', 'YZ', 'Vacância'],
+  );
+  expect(http.calls).toHaveLength(1);
+  const query = new URL(http.calls[0]!.request.url).searchParams;
+  expect(query.get('idLegislatura')).toBe('56');
+  expect(query.has('dataInicio')).toBe(false);
+  expect(query.has('dataFim')).toBe(false);
+  expect(wireText(result)).not.toContain('"status" ` ` "in_office"');
+});
+
+it('rejects a schema-invalid legislature before loading a roster or calendar', async () => {
+  const http = upstream();
+  const result = await runToolContract(searchMembersTool, { chamber: 'camara', legislature: 0 });
+  expect(result.structuredContent).toMatchObject({
+    error: { code: -32602, data: { reason: 'invalid_arguments' } },
+  });
+  expect(wireText(result)).toContain('invalid_arguments');
+  expect(http.calls).toHaveLength(0);
+});
+
+it('returns the current legislature and recovery on an in-office scope conflict', async () => {
+  const http = upstream(currentCalendar());
+  const result = await runToolContract(searchMembersTool, {
+    chamber: 'camara',
+    legislature: 55,
+    in_office: true,
+  });
+  const hint =
+    'Omit legislature, set it to 57, or set in_office to false for the historical roster.';
+  expect(result.structuredContent).toMatchObject({
+    error: {
+      code: -32007,
+      message:
+        'in_office=true requires the current legislature. Omit legislature or use the current value.',
+      data: { legislature: 57, reason: 'legislature_not_current', recovery: { hint } },
+    },
+  });
+  expect(wireText(result)).toContain('legislature_not_current');
+  expect(wireText(result)).toContain(hint);
+  expect(http.calls.map(({ request }) => new URL(request.url).pathname)).toEqual([
+    '/api/v2/legislaturas',
+  ]);
+});
+
+it('pages through the Brasília-day exercise roster with omitted or explicit current legislature', async () => {
+  const url = `${camara}/deputados`;
+  const first = Array.from({ length: 100 }, (_, index) => ({ ...deputy, id: index + 1 }));
+  const currentFilters = { dataInicio: '2026-12-02', dataFim: '2026-12-02', siglaUf: 'AC' };
+  const http = upstream(
+    currentCalendar(),
+    route(url, { dados: [] }, { total: 0, query: { nome: 'missing' } }),
+    route(
+      url,
+      {
+        dados: [
+          { ...deputy, id: 220587 },
+          { ...deputy, id: 220587, siglaPartido: 'YZ' },
+        ],
+      },
+      {
+        total: 2,
+        query: { idLegislatura: '57' },
+      },
+    ),
+    route(
+      url,
+      { dados: first, links: [{ rel: 'next', href: '?pagina=2&itens=100' }] },
+      {
+        total: 102,
+        query: { ...currentFilters, pagina: '1' },
+      },
+    ),
+    route(
+      url,
+      {
+        dados: [
+          { ...deputy, id: 101 },
+          { ...deputy, id: 102 },
+        ],
+      },
+      {
+        total: 102,
+        query: { ...currentFilters, pagina: '2' },
+      },
+    ),
+  );
+  const input = { chamber: 'camara', state: 'AC', in_office: true } as const;
+  success(
+    await runToolContract(searchMembersTool, { ...input, offset: 99, limit: 2 }),
+    {
+      items: [
+        { id: '100', status: 'in_office', legislature: 57 },
+        { id: '101', status: 'in_office', legislature: 57 },
+      ],
+      total: 102,
+      next_offset: 101,
+    },
+    ['"id" ` ` "100"', '"id" ` ` "101"', '"in_office"'],
+  );
+  success(
+    await runToolContract(searchMembersTool, {
+      ...input,
+      legislature: 57,
+      offset: 101,
+      limit: 200,
+    }),
+    {
+      items: [{ id: '102', status: 'in_office', legislature: 57 }],
+      total: 102,
+      limit: 100,
+      next_offset: null,
+    },
+    ['"id" ` ` "102"', '"limit" ` ` 100'],
+  );
+  for (const [extra, total] of [
+    [{ offset: 103 }, 102],
+    [{ name: 'missing' }, 0],
+  ] as const) {
+    success(
+      await runToolContract(searchMembersTool, { ...input, ...extra }),
+      { items: [], total, next_offset: null },
+      ['"items" ` ` []', '"next_offset" ` ` null'],
+    );
+  }
+  const queries = http.calls
+    .map(({ request }) => new URL(request.url))
+    .filter(({ pathname }) => pathname.endsWith('/deputados'))
+    .map(({ searchParams }) => searchParams);
+  expect(queries.map((query) => query.get('pagina'))).toEqual(['1', '2', '1', '2', '1', '1']);
+  for (const query of queries) {
+    expect(query.get('dataInicio')).toBe('2026-12-02');
+    expect(query.get('dataFim')).toBe('2026-12-02');
+    expect(query.has('idLegislatura')).toBe(false);
+  }
+});
 
 it('pages across chambers after normalizing the historic singleton roster and filters', async () => {
   const http = upstream(

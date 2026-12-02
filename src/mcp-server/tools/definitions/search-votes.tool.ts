@@ -3,6 +3,7 @@ import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { searchVotes } from '../../../services/votes/search-votes.js';
 import { voteRowSchema } from '../../../services/votes/vote-row.js';
+import { optionalDayInput, optionalDecimalInput } from '../shared/input-format.js';
 import { formatResult, pageInputs, pageSchema } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
@@ -21,23 +22,17 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .enum(['camara', 'senado', 'both'])
       .default('both')
       .describe('Search Câmara, Senado, or both. Combined results list Câmara first.'),
-    start_date: z
-      .string()
-      .optional()
-      .describe(
-        'Inclusive YYYY-MM-DD start. Pass end_date as well. Unscoped Câmara and Senado searches default to 30 days and 12 months, respectively.',
-      ),
-    end_date: z
-      .string()
-      .optional()
-      .describe(
-        'Inclusive YYYY-MM-DD end. A date-only Senado window is at most one calendar year.',
-      ),
+    start_date: optionalDayInput.describe(
+      'Inclusive YYYY-MM-DD start. Pass end_date as well. Unscoped Câmara and Senado searches default to 30 days and 12 months, respectively.',
+    ),
+    end_date: optionalDayInput.describe(
+      'Inclusive YYYY-MM-DD end. A date-only Senado window is at most one calendar year.',
+    ),
     bill: z
       .string()
       .optional()
       .describe(
-        'Canonical bill identifier such as PL 2338/2023. Includes associated procedure votes.',
+        'Bill citation such as PL nº 2.338/2023 or a camara: selector from bill search. Includes associated procedure votes.',
       ),
     body: z
       .string()
@@ -45,12 +40,9 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .describe(
         'Use plenary for either chamber or a positive Câmara body ID from brparl_list_reference with topic=committees.',
       ),
-    senator_id: z
-      .string()
-      .optional()
-      .describe(
-        'Positive Senado member ID from brparl_search_members. Matches published participation.',
-      ),
+    senator_id: optionalDecimalInput.describe(
+      'Positive Senado member ID from brparl_search_members. Matches published participation.',
+    ),
     ...pageInputs,
   }),
   output: pageSchema(voteRowSchema).omit({ notice: true }).strict(),
@@ -62,6 +54,13 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .describe('Empty-result guidance, page limit changes, or partial coverage caveats.'),
   },
   errors: [
+    {
+      reason: 'body_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The body is neither plenary nor a positive decimal Câmara body ID.',
+      recovery: 'Use plenary or look up a Câmara committee ID with brparl_list_reference.',
+      thrownBy: 'service',
+    },
     {
       reason: 'ambiguous_bill',
       code: JsonRpcErrorCode.ValidationError,

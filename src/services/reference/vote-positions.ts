@@ -7,6 +7,7 @@ export const votePositions = [
   'abstain',
   'obstruction',
   'absent',
+  'present_no_vote',
   'presiding',
   'other',
 ] as const;
@@ -24,9 +25,13 @@ export const voteGlossary = {
   senado: [
     ...common,
     { code: 'Presidente', position: 'presiding' },
-    ...['NCom', 'MIS', 'AP', 'LS', 'LP', 'P-NRV'].map((code) => ({
+    ...['NCom', 'AP', 'LS', 'LP'].map((code) => ({
       code,
       position: 'absent' as const,
+    })),
+    ...['P-NRV', 'MIS', 'P-OD', 'REP', 'MERC'].map((code) => ({
+      code,
+      position: 'present_no_vote' as const,
     })),
     { code: 'Votou', position: 'other' },
   ],

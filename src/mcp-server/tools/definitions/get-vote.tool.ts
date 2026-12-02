@@ -1,5 +1,6 @@
 /** @fileoverview Read one exact published legislative vote and its roll. */
 import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { votePositions } from '../../../services/reference/vote-positions.js';
 import { getVote, voteResultSchema } from '../../../services/votes/vote-detail.js';
 import { formatResult } from '../shared/page.js';
@@ -19,6 +20,7 @@ export const getVoteTool = tool('brparl_get_vote', {
     chamber: z.enum(['camara', 'senado']).describe('Chamber that issued the vote ID.'),
     id: z
       .string()
+      .regex(/^\s*[0-9]+\s*[-/]\s*[0-9]+\s*$/)
       .describe('Câmara item-sequence or Senado session/session-vote ID from brparl_search_votes.'),
     party: z.string().optional().describe('Party abbreviation recorded at the vote.'),
     state: z.string().optional().describe('State abbreviation recorded at the vote.'),
@@ -35,6 +37,15 @@ export const getVoteTool = tool('brparl_get_vote', {
       .optional()
       .describe('Publication limitations, unavailable sections, or unrecognized vote codes.'),
   },
+  errors: [
+    {
+      reason: 'vote_id_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The vote ID format does not match the selected chamber.',
+      recovery: 'Use the chamber and vote ID returned by brparl_search_votes.',
+      thrownBy: 'service',
+    },
+  ],
   async handler(input, ctx) {
     const { notice, result } = await getVote(ctx, input);
     if (notice) ctx.enrich.notice(notice);

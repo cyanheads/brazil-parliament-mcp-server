@@ -2,7 +2,7 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
-import { senateExpenseTypes } from '../expenses/ceaps.js';
+import { ceapsFileUrl, senateExpenseTypes } from '../expenses/ceaps.js';
 import { camaraGet, senadoGet } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
 import {
@@ -86,6 +86,14 @@ const camaraReferencePaths = {
   expense_types: '/referencias/deputados/tipoDespesa',
   states: '/referencias/deputados/siglaUF',
 } as const;
+const senadoReferencePaths = {
+  bill_types: '/processo/siglas',
+  situations: '/processo/tipos-situacao',
+  subjects: '/processo/assuntos',
+  parties: '/senador/partidos',
+  committees: '/comissao/lista/colegiados',
+  legislatures: '/plenario/lista/legislaturas',
+} as const;
 
 const dateFields = { dataInicio: optionalText, dataFim: optionalText };
 const senateUpperDates = { DataInicio: optionalText, DataFim: optionalText };
@@ -140,16 +148,20 @@ const senateLegislatures = object({
 function senateVocabulary<T extends z.ZodType>(
   ctx: Context,
   signal: AbortSignal,
-  path: string,
+  topic: keyof typeof senadoReferencePaths,
   schema: T,
-  project: (data: z.output<T>) => Row[],
+  project: (data: z.output<T>) => Omit<Row, 'chamber' | 'source_url'>[],
 ) {
+  const path = senadoReferencePaths[topic];
   return cachedProjection(
     `senado:reference:${path}`,
     signal,
     async (loadSignal) => {
       const response = await senadoGet(ctx, path, undefined, { signal: loadSignal });
-      return { data: project(decode(schema, response.data, path)), headers: response.headers };
+      const rows = project(decode(schema, response.data, path)).map(
+        (row): Row => ({ chamber: 'senado', source_url: senadoBase + path, ...row }),
+      );
+      return { data: rows, headers: response.headers };
     },
     { ttlSeconds: 86_400 },
   );
@@ -351,7 +363,7 @@ function bundled(chamber: Chamber, topic: 'chambers' | 'vote_codes'): Row[] {
   }));
 }
 
-function senadoReferences(
+async function senadoReferences(
   ctx: Context,
   signal: AbortSignal,
   topic: ReferenceTopic,
@@ -359,57 +371,42 @@ function senadoReferences(
   const chamber = 'senado';
   switch (topic) {
     case 'bill_types':
-      return senateVocabulary(ctx, signal, '/processo/siglas', z.array(senateBill), (rows) =>
+      return senateVocabulary(ctx, signal, topic, z.array(senateBill), (rows) =>
         rows.map((row) => ({
-          chamber,
           code: row.sigla,
           label: row.descricao,
-          source_url: `${senadoBase}/processo/siglas`,
           details: { sigla: row.sigla, from: row.dataInicio, to: row.dataFim },
         })),
       );
     case 'situations':
-      return senateVocabulary(
-        ctx,
-        signal,
-        '/processo/tipos-situacao',
-        z.array(senateSituation),
-        (rows) =>
-          rows.map((row) => ({
-            chamber,
-            code: row.id,
-            label: row.descricao,
-            source_url: `${senadoBase}/processo/tipos-situacao`,
-            details: { sigla: row.sigla, from: row.dataInicio, to: row.dataFim },
-          })),
+      return senateVocabulary(ctx, signal, topic, z.array(senateSituation), (rows) =>
+        rows.map((row) => ({
+          code: row.id,
+          label: row.descricao,
+          details: { sigla: row.sigla, from: row.dataInicio, to: row.dataFim },
+        })),
       );
     case 'subjects':
-      return senateVocabulary(ctx, signal, '/processo/assuntos', z.array(senateSubject), (rows) =>
+      return senateVocabulary(ctx, signal, topic, z.array(senateSubject), (rows) =>
         rows.map((row) => ({
-          chamber,
           code: row.id,
           label: row.assuntoEspecifico ?? row.assuntoGeral,
-          source_url: `${senadoBase}/processo/assuntos`,
           details: { category: row.assuntoGeral, from: row.dataInicio, to: row.dataFim },
         })),
       );
     case 'parties':
-      return senateVocabulary(ctx, signal, '/senador/partidos', senateParties, (rows) =>
+      return senateVocabulary(ctx, signal, topic, senateParties, (rows) =>
         rows.map((row) => ({
-          chamber,
           code: row.Codigo,
           label: row.Nome,
-          source_url: `${senadoBase}/senador/partidos`,
           details: { sigla: row.Sigla, from: row.DataCriacao, to: row.DataExtincao },
         })),
       );
     case 'committees':
-      return senateVocabulary(ctx, signal, '/comissao/lista/colegiados', senateCommittees, (rows) =>
+      return senateVocabulary(ctx, signal, topic, senateCommittees, (rows) =>
         rows.map((row) => ({
-          chamber,
           code: row.Codigo,
           label: row.Nome,
-          source_url: `${senadoBase}/comissao/lista/colegiados`,
           details: {
             raw_code: row.CodigoTipoColegiado,
             sigla: row.Sigla,
@@ -422,37 +419,29 @@ function senadoReferences(
         })),
       );
     case 'legislatures':
-      return senateVocabulary(
-        ctx,
-        signal,
-        '/plenario/lista/legislaturas',
-        senateLegislatures,
-        (rows) =>
-          rows.map((row) => ({
-            chamber,
-            code: row.NumeroLegislatura,
-            label: row.NumeroLegislatura,
-            source_url: `${senadoBase}/plenario/lista/legislaturas`,
-            details: { from: row.DataInicio, to: row.DataFim, election_date: row.DataEleicao },
-          })),
+      return senateVocabulary(ctx, signal, topic, senateLegislatures, (rows) =>
+        rows.map((row) => ({
+          code: row.NumeroLegislatura,
+          label: row.NumeroLegislatura,
+          details: { from: row.DataInicio, to: row.DataFim, election_date: row.DataEleicao },
+        })),
       );
     case 'expense_types': {
       const year = Number(brasiliaDay().slice(0, 4));
-      return senateExpenseTypes(ctx, year, signal).then((types) =>
-        types.map((label) => ({
-          chamber,
-          code: label,
-          label,
-          source_url: `https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps/${year}`,
-          details: { year },
-        })),
-      );
+      const types = await senateExpenseTypes(ctx, year, signal);
+      return types.map((label) => ({
+        chamber,
+        code: label,
+        label,
+        source_url: ceapsFileUrl(year),
+        details: { year },
+      }));
     }
     case 'states':
       return camaraVocabulary(ctx, signal, camaraReferencePaths.states, chamber, true);
     case 'chambers':
     case 'vote_codes':
-      return Promise.resolve(bundled(chamber, topic));
+      return bundled(chamber, topic);
   }
 }
 
@@ -466,7 +455,7 @@ export async function getReferenceRows(
   const rows = await (chamber === 'camara'
     ? camaraReferences(ctx, signal, topic)
     : senadoReferences(ctx, signal, topic));
-  return [...rows].sort(
+  return rows.toSorted(
     (a, b) => compareCode(a.code, b.code) || a.label.localeCompare(b.label, 'pt-BR'),
   );
 }
@@ -493,20 +482,10 @@ export function referenceSource(chamber: Chamber, topic: ReferenceTopic): string
     case 'chambers':
     case 'vote_codes':
       return senadoBase;
-    case 'bill_types':
-      return `${senadoBase}/processo/siglas`;
-    case 'situations':
-      return `${senadoBase}/processo/tipos-situacao`;
-    case 'subjects':
-      return `${senadoBase}/processo/assuntos`;
-    case 'parties':
-      return `${senadoBase}/senador/partidos`;
-    case 'committees':
-      return `${senadoBase}/comissao/lista/colegiados`;
-    case 'legislatures':
-      return `${senadoBase}/plenario/lista/legislaturas`;
     case 'expense_types':
-      return `https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps/${brasiliaDay().slice(0, 4)}`;
+      return ceapsFileUrl(Number(brasiliaDay().slice(0, 4)));
+    default:
+      return senadoBase + senadoReferencePaths[topic];
   }
 }
 

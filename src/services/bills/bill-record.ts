@@ -4,6 +4,12 @@
  */
 import { z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { camaraBase, senadoBase } from '../shared/parliament-wire.js';
+
+export const billSources = {
+  camara: `${camaraBase}/proposicoes`,
+  senado: `${senadoBase}/processo`,
+} as const;
 
 export const billRowSchema = z
   .object({
@@ -11,7 +17,7 @@ export const billRowSchema = z
     id: z.string().describe('Chamber-specific proposition or process ID.'),
     identifier: z
       .string()
-      .describe('Canonical bill identifier accepted by brparl_get_bill and brparl_search_votes.'),
+      .describe('Reusable bill citation or Câmara proposition selector, such as camara:2645231.'),
     published_identifier: z
       .string()
       .optional()
@@ -64,10 +70,25 @@ export function positiveId(value: unknown): string | undefined {
   return text.trim().replace(/^0+/, '');
 }
 
+/** Normalize a positive decimal with optional Brazilian thousands grouping. */
+export function groupedDecimal(value: string): string | undefined {
+  const text = value.trim();
+  if (!text.includes('.')) return positiveId(text);
+  if (!/^[0-9]{1,3}(?:\.[0-9]{3})+$/.test(text)) return;
+  return positiveId(text.replaceAll('.', ''));
+}
+
+/** Read the exact Câmara proposition selector emitted for year-zero records. */
+export function parseCamaraBillId(value: string): string | undefined {
+  const match = /^camara:([0-9]+)$/i.exec(value.trim());
+  return positiveId(match?.[1]);
+}
+
 /** Parse the base number and optional reissue sequence independently. */
 export function parseBillNumber(value: string): BillNumber | undefined {
-  const match = /^([0-9]+)(?:\s*-\s*([0-9]+))?$/.exec(value.trim());
-  const number = positiveId(match?.[1]);
+  const match = /^([0-9.]+)(?:\s*-\s*([0-9]+))?$/.exec(value.trim());
+  if (!match?.[1]) return;
+  const number = groupedDecimal(match[1]);
   const reissue = positiveId(match?.[2]);
   if (!number || (match?.[2] !== undefined && !reissue)) return;
   return { number, ...(reissue && { reissue }) };
@@ -75,10 +96,13 @@ export function parseBillNumber(value: string): BillNumber | undefined {
 
 /** Parse caller identifiers or a source identifier with a published stage suffix. */
 export function parseBillIdentifier(value: string, source = false): BillIdentifier | undefined {
-  const match = /^(\S+)\s+([0-9]+(?:\s*-\s*[0-9]+)?)\s*\/\s*([0-9]{4})(.*)$/u.exec(value.trim());
+  const match =
+    /^(Projeto\s+de\s+Lei|\S+)\s+(?:(?:n[º°]|n\.º|no\.)\s*)?([0-9.]+(?:\s*-\s*[0-9]+)?)(?:\s*\/\s*|\s*,\s*de\s+)([0-9]{4})(.*)$/iu.exec(
+      value.trim(),
+    );
   if (!match || (!source && match[4]) || (source && match[4] && !/^\s+(?:\(|-)/.test(match[4])))
     return;
-  const type = parseBillType(match[1] ?? '');
+  const type = /^projeto\s+de\s+lei$/i.test(match[1] ?? '') ? 'PL' : parseBillType(match[1] ?? '');
   const number = parseBillNumber(match[2] ?? '');
   const year = Number(match[3]);
   if (!type || !number || year < 1000) return;
@@ -132,20 +156,22 @@ export function yesNo(value: string | undefined): boolean | undefined {
 
 /** Retain published wording, including significant internal whitespace. */
 export function camaraBill(raw: z.infer<typeof camaraListRow>): BillRow {
-  const tuple = parseBillIdentifier(
-    `${raw.siglaTipo ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`,
-    true,
-  );
-  if (!raw.id || !tuple)
+  const yearZero = raw.ano === '0';
+  const tuple = yearZero
+    ? undefined
+    : parseBillIdentifier(`${raw.siglaTipo ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`, true);
+  const type = yearZero ? parseBillType(raw.siglaTipo ?? '') : tuple?.type;
+  const identifier = yearZero && raw.id ? `camara:${raw.id}` : tuple?.canonical;
+  if (!raw.id || !type || !identifier)
     throw serviceUnavailable('Câmara returned a proposition without a usable identifier.');
   return {
     chamber: 'camara',
     id: raw.id,
-    identifier: tuple.canonical,
-    type: tuple.type,
+    identifier,
+    type,
     summary: raw.ementa,
     presented_on: raw.dataApresentacao,
-    source_url: raw.uri ?? `https://dadosabertos.camara.leg.br/api/v2/proposicoes/${raw.id}`,
+    source_url: raw.uri ?? `${billSources.camara}/${raw.id}`,
   };
 }
 
@@ -215,7 +241,7 @@ export function senadoBill(
     type: tuple.type,
     summary: raw.ementa,
     presented_on: raw.dataApresentacao,
-    source_url: `https://legis.senado.leg.br/dadosabertos/processo/${raw.id}`,
+    source_url: `${billSources.senado}/${raw.id}`,
     identifying_house: raw.casaIdentificadora,
     legacy_matter_id: raw.codigoMateria,
     situation: raw.situacaoAtual,

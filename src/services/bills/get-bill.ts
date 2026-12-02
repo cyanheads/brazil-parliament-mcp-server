@@ -171,15 +171,15 @@ export async function getBill(
   ctx: Context,
   input: BillSelector & {
     history_limit?: number | undefined;
-    history_offset?: number | undefined;
-    include_related?: boolean | undefined;
+    history_offset: number;
+    include_related: boolean;
   },
 ) {
   const signal = startOperation(ctx);
   const { limit, notice } = clampLimit(input.history_limit, 10, 100);
   const resolved = await resolveBill(ctx, input, signal);
-  const page = { history_offset: input.history_offset ?? 0, history_limit: limit };
-  const includeRelated = input.include_related ?? true;
+  const page = { history_offset: input.history_offset, history_limit: limit };
+  const includeRelated = input.include_related;
   const camara = resolved.records.camara;
   const senate = resolved.records.senado;
   if (!camara && !senate && resolved.identityFailure !== undefined) throw resolved.identityFailure;
@@ -197,9 +197,7 @@ export async function getBill(
       : undefined;
   const senateResult =
     senate?.chamber === 'senado' ? senateStage(senate, page, includeRelated) : undefined;
-  const stages = [camaraResult, senateResult].filter(
-    (stage): stage is BillStage => stage !== undefined,
-  );
+  const stages = [camaraResult, senateResult].filter((stage) => stage !== undefined);
   if (first === 'senado') stages.reverse();
   const disposition =
     camaraResult?.last_chamber_step &&
@@ -220,7 +218,11 @@ export async function getBill(
     subsequent_disposition: disposition,
     coverage: resolved.coverage,
     sources: [...new Set([...resolved.sources, ...stages.map((stage) => stage.source_url)])],
-    guidance: stages.length ? voteGuidance : missGuidance,
+    guidance: stages.length
+      ? voteGuidance
+      : resolved.exactCamaraSelector
+        ? 'Check the exact Câmara identifier in brparl_search_bills and use the returned identifier.'
+        : missGuidance,
     notice,
   };
 }

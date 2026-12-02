@@ -5,16 +5,24 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable, timeout, validationError } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
-import { camaraGet, isNotFound, isTransient, senadoGet } from '../parliament-client.js';
+import {
+  camaraGet,
+  isNotFound,
+  isTransient,
+  type ParliamentQuery,
+  senadoGet,
+} from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
   type BillIdentifier,
   type BillRow,
+  billSources,
   camaraBill,
   camaraListRow,
   decode,
   parseBillIdentifier,
+  parseCamaraBillId,
   positiveId,
   senadoBill,
   senadoListRow,
@@ -61,7 +69,7 @@ export function houseChamber(house: string | undefined): Chamber | undefined {
 /** Read and cache a normalized complete Senado bill list. */
 export function senateBillRows(
   ctx: Context,
-  query: Readonly<Record<string, string | number | undefined>>,
+  query: ParliamentQuery,
   signal: AbortSignal,
 ): Promise<BillRow[]> {
   return cachedProjection(
@@ -180,7 +188,7 @@ async function attempt<T>(ctx: Context, load: () => Promise<T>): Promise<Attempt
   try {
     return { value: await load() };
   } catch (error) {
-    ctx.signal?.throwIfAborted();
+    ctx.signal.throwIfAborted();
     if (!isTransient(error)) throw error;
     return { error };
   }
@@ -233,12 +241,15 @@ export async function resolveBill(
 ) {
   const requested = selector.identifier?.trim();
   const idText = selector.id?.trim();
-  const id = positiveId(idText);
-  const explicit = selector.chamber;
+  const camaraId = requested ? parseCamaraBillId(requested) : undefined;
+  const id = camaraId ?? positiveId(idText);
+  const explicit = camaraId ? 'camara' : selector.chamber;
   const parsed = requested ? parseBillIdentifier(requested) : undefined;
-  if ((requested && (!parsed || explicit || idText)) || (!requested && (!explicit || !id))) {
+  const selectorConflict = requested ? Boolean(selector.chamber || idText) : !explicit || !id;
+  if (selectorConflict || (requested && !parsed && !camaraId)) {
     throw validationError(
       'Pass identifier alone, such as PL 2338/2023, or pass chamber and a positive decimal id together to brparl_get_bill.',
+      selectorConflict ? { reason: 'selector_conflict' } : undefined,
     );
   }
 
@@ -249,7 +260,7 @@ export async function resolveBill(
   const listed = new Map<Chamber, BillRow[]>();
   let tuple = parsed;
   if (explicit && id) {
-    trials[explicit].add(id);
+    trials[explicit].add(camaraId ? `camara:${camaraId}` : id);
     const result = await attempt(ctx, () =>
       detail(ctx, explicit, id, { identifier: id, basis: 'input_id' }, signal),
     );
@@ -257,7 +268,7 @@ export async function resolveBill(
       const record = result.value;
       record.match.identifier = record.row.identifier;
       records[explicit] = record;
-      tuple = parseBillIdentifier(record.row.identifier);
+      if (!camaraId) tuple = parseBillIdentifier(record.row.identifier);
     } else if ('error' in result) failures.set(explicit, result.error);
   }
 
@@ -401,8 +412,9 @@ export async function resolveBill(
       identifiers_tried: [...trials[chamber]],
       ...(!records[chamber] &&
         !failures.has(chamber) && {
-          explanation:
-            'No exact record was found under these numbers. Older bills can carry other numbers.',
+          explanation: camaraId
+            ? 'Câmara did not return a proposition for this exact ID.'
+            : 'No exact record was found under these numbers. Older bills can carry other numbers.',
         }),
     }));
   if (coverage.length && coverage.every((entry) => entry.status === 'unavailable'))
@@ -411,11 +423,8 @@ export async function resolveBill(
     records,
     coverage,
     identityFailure: failures.values().next().value,
-    sources: coverage.map(({ chamber }) =>
-      chamber === 'camara'
-        ? 'https://dadosabertos.camara.leg.br/api/v2/proposicoes'
-        : 'https://legis.senado.leg.br/dadosabertos/processo',
-    ),
+    exactCamaraSelector: camaraId !== undefined,
+    sources: coverage.map(({ chamber }) => billSources[chamber]),
     identifiers_tried: [...new Set(coverage.flatMap((entry) => entry.identifiers_tried))],
   };
 }

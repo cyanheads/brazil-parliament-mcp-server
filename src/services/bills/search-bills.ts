@@ -15,34 +15,37 @@ import { camaraPage, camaraPages } from '../shared/camara-pages.js';
 import { plusMonths } from '../shared/parliament-wire.js';
 import {
   type BillRow,
+  billSources,
   camaraBill,
   camaraListRow,
   compareBillIds,
   decode,
+  groupedDecimal,
   parseBillIdentifier,
   parseBillNumber,
   parseBillType,
+  positiveId,
 } from './bill-record.js';
 import { senateBillRows } from './resolve-bill.js';
 
 type BillSearch = {
-  chamber?: Chamber | 'both' | undefined;
+  chamber: Chamber | 'both';
   type?: string | undefined;
   number?: string | undefined;
   year?: number | undefined;
   keywords?: string | undefined;
   author?: string | undefined;
+  author_id?: string | undefined;
   author_state?: string | undefined;
+  subject?: string | undefined;
+  norm_number?: string | undefined;
+  norm_year?: number | undefined;
   in_progress?: boolean | undefined;
   start_date?: string | undefined;
   end_date?: string | undefined;
-  offset?: number | undefined;
+  offset: number;
   limit?: number | undefined;
 };
-const source = {
-  camara: 'https://dadosabertos.camara.leg.br/api/v2/proposicoes',
-  senado: 'https://legis.senado.leg.br/dadosabertos/processo',
-} as const;
 
 function dateValue(value: string): Date {
   const date = new Date(`${value}T00:00:00Z`);
@@ -86,8 +89,8 @@ async function camaraBills(
   const load = (page: number) =>
     camaraPage(ctx, '/proposicoes', query, camaraRow, { page, size: 100, signal });
   const [page, following] = await Promise.all([
-    firstPage === 1 ? Promise.resolve(first) : load(firstPage),
-    lastPage > firstPage ? load(lastPage) : Promise.resolve(undefined),
+    firstPage === 1 ? first : load(firstPage),
+    lastPage > firstPage ? load(lastPage) : undefined,
   ]);
   if (
     (page.total !== null && page.total !== total) ||
@@ -111,8 +114,7 @@ const noResults =
 
 /** Search live bills, concatenating Câmara before Senado in combined mode. */
 export async function searchBills(ctx: Context, input: BillSearch): Promise<Page<BillRow>> {
-  const chamber = input.chamber ?? 'both';
-  const offset = input.offset ?? 0;
+  const { chamber, offset } = input;
   const { limit, notice } = clampLimit(input.limit, 25, 100);
   const typeText = input.type?.trim();
   const type = typeText ? parseBillType(typeText) : undefined;
@@ -122,6 +124,14 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const reissue = billNumber?.reissue;
   const keywords = input.keywords?.trim() || undefined;
   const author = input.author?.trim() || undefined;
+  const authorIdText = input.author_id?.trim();
+  const authorId = positiveId(authorIdText);
+  const subjectText = input.subject?.trim();
+  const subject = positiveId(subjectText);
+  const normText = input.norm_number?.trim();
+  const normNumber = normText ? groupedDecimal(normText) : undefined;
+  const normYear = input.norm_year;
+  const normScope = normNumber !== undefined || normYear !== undefined;
   const state = input.author_state?.trim().toUpperCase() || undefined;
   const start = input.start_date?.trim() || undefined;
   const end = input.end_date?.trim() || undefined;
@@ -133,6 +143,17 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     );
   if (typeText && !type)
     throw validationError('Use a bill type abbreviation in brparl_search_bills.');
+  if ((authorIdText && !authorId) || (subjectText && !subject))
+    throw validationError('Use a positive decimal author_id or subject in brparl_search_bills.');
+  if (normText && !normNumber)
+    throw validationError(
+      'Use a positive norm_number such as 14133 or 14.133 in brparl_search_bills.',
+    );
+  if (chamber === 'both' && (authorId || subject))
+    throw validationError(
+      'Select Câmara or Senado explicitly for author_id or subject in brparl_search_bills.',
+      { reason: 'filter_unsupported_for_chamber' },
+    );
   if (
     state &&
     !/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(
@@ -144,18 +165,29 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     );
   }
   if (chamber === 'camara' && progress !== undefined)
-    throw validationError('Use chamber=senado or remove in_progress in brparl_search_bills.');
+    throw validationError('Use chamber=senado or remove in_progress in brparl_search_bills.', {
+      reason: 'filter_unsupported_for_chamber',
+    });
   if (chamber === 'camara' && reissue)
     throw validationError(
       'Use chamber=senado or remove the reissue sequence from number in brparl_search_bills.',
+      { reason: 'filter_unsupported_for_chamber' },
     );
+  if (chamber === 'camara' && normScope)
+    throw validationError('Use chamber=senado or remove the norm filters in brparl_search_bills.', {
+      reason: 'filter_unsupported_for_chamber',
+    });
   if (chamber === 'senado' && state)
-    throw validationError('Use chamber=camara or remove author_state in brparl_search_bills.');
-  if (chamber === 'both' && state && (progress !== undefined || reissue))
+    throw validationError('Use chamber=camara or remove author_state in brparl_search_bills.', {
+      reason: 'filter_unsupported_for_chamber',
+    });
+  const senateOnlyFilters = progress !== undefined || reissue !== undefined || normScope;
+  if (chamber === 'both' && state && senateOnlyFilters)
     throw validationError(
       'Remove author_state or the Senado-only filters so at least one chamber can apply all filters in brparl_search_bills.',
+      { reason: 'filter_unsupported_for_chamber' },
     );
-  const camaraSupported = chamber !== 'senado' && progress === undefined && !reissue;
+  const camaraSupported = chamber !== 'senado' && !senateOnlyFilters;
   const senadoSupported = chamber !== 'camara' && !state;
   if (Boolean(start) !== Boolean(end))
     throw validationError('Pass start_date and end_date together in brparl_search_bills.');
@@ -170,6 +202,7 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     ) {
       throw validationError(
         'The presentation date range exceeds the chamber limit. Call brparl_search_bills with year and no date bounds, one identifier year per query.',
+        { reason: 'date_window_exceeded' },
       );
     }
   }
@@ -177,15 +210,24 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const coverage: Coverage[] = [];
   const sources: string[] = [];
   const notices = notice ? [notice] : [];
-  const camaraScope = !year && !author && !start ? { activity_window_days: 30 } : undefined;
-  const senateProgress = progress ?? (!number && !year && !start ? true : undefined);
-  const senateScope = senateProgress !== undefined ? { in_progress: senateProgress } : undefined;
+  const referenceScope = { ...(authorId && { author_id: authorId }), ...(subject && { subject }) };
+  const camaraScope = {
+    ...referenceScope,
+    ...(!year && !number && !author && !authorId && !start && { activity_window_days: 30 }),
+  };
+  const senateProgress = progress ?? (!number && !year && !start && !normScope ? true : undefined);
+  const senateScope = {
+    ...referenceScope,
+    ...(senateProgress !== undefined && { in_progress: senateProgress }),
+    ...(normNumber && { norm_number: normNumber }),
+    ...(normYear !== undefined && { norm_year: normYear }),
+  };
   const failures: unknown[] = [];
   async function read<T>(load: () => Promise<T>): Promise<T | undefined> {
     try {
       return await load();
     } catch (error) {
-      ctx.signal?.throwIfAborted();
+      ctx.signal.throwIfAborted();
       if (!isTransient(error)) throw error;
       failures.push(error);
       return undefined;
@@ -202,6 +244,8 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
               ano: year,
               keywords,
               autor: author ? `"${author}"` : undefined,
+              idDeputadoAutor: authorId,
+              codTema: subject,
               siglaUfAutor: state,
               dataApresentacaoInicio: start,
               dataApresentacaoFim: end,
@@ -225,6 +269,10 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
                 ano: year,
                 termo: keywords,
                 autor: author,
+                codigoParlamentarAutor: authorId,
+                codAssuntoEspecifico: subject,
+                numeroNorma: normNumber,
+                anoNorma: normYear,
                 dataInicioApresentacao: start,
                 dataFimApresentacao: end,
                 tramitando: senateProgress === undefined ? undefined : senateProgress ? 'S' : 'N',
@@ -247,18 +295,18 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
       chamber: 'camara',
       status: camara ? 'ok' : 'unavailable',
       total: camara?.total ?? null,
-      ...(camaraScope && { applied_scope: camaraScope }),
+      ...(Object.keys(camaraScope).length && { applied_scope: camaraScope }),
     });
-    sources.push(source.camara);
+    sources.push(billSources.camara);
   } else if (both) coverage.push({ chamber: 'camara', status: 'unsupported_filter', total: null });
   if (senadoSupported) {
     coverage.push({
       chamber: 'senado',
       status: senate ? 'ok' : 'unavailable',
       total: senate?.length ?? null,
-      ...(senateScope && { applied_scope: senateScope }),
+      ...(Object.keys(senateScope).length && { applied_scope: senateScope }),
     });
-    sources.push(source.senado);
+    sources.push(billSources.senado);
   } else if (both) coverage.push({ chamber: 'senado', status: 'unsupported_filter', total: null });
   if (!camara && !senate) throw failures[0];
 
@@ -278,7 +326,17 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     else if (senate && next < senate.length) continuation = { chamber: 'senado', offset: next };
     else if (camara && next < camara.total) continuation = { chamber: 'camara', offset: next };
   }
-  if (total === 0) notices.push(noResults);
+  if (total === 0) {
+    if (normScope)
+      notices.push(
+        'Check the law number and year, or remove additional filters to broaden the Senado search.',
+      );
+    else if (authorId || subject)
+      notices.push(
+        'Check the author or subject code against the selected chamber, or remove a filter to broaden the search.',
+      );
+    else notices.push(noResults);
+  }
   if (camara?.items.length)
     notices.push('Call brparl_get_bill to read the recorded Câmara status.');
   if (unknownAlignment && offset > 0)

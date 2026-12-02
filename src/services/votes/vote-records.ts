@@ -2,7 +2,7 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
-import { positiveId, upstreamId, upstreamText } from '../bills/bill-record.js';
+import { billSources, positiveId, upstreamId, upstreamText } from '../bills/bill-record.js';
 import { type ParliamentQuery, senadoGet } from '../parliament-client.js';
 import {
   classifyVotePosition,
@@ -12,8 +12,6 @@ import {
 import { cachedProjection } from '../shared/projection-cache.js';
 import { type VoteRow, type voteBillSchema, voteIdentity, voteSources } from './vote-row.js';
 
-const camaraBills = 'https://dadosabertos.camara.leg.br/api/v2/proposicoes';
-const senateBills = 'https://legis.senado.leg.br/dadosabertos/processo';
 const text = z
   .string()
   .nullish()
@@ -90,7 +88,7 @@ export function camaraVoteBill(value: unknown): z.infer<typeof voteBillSchema> {
       raw.siglaTipo && raw.numero && /^[1-9]\d{3}$/.test(year)
         ? `${raw.siglaTipo} ${raw.numero}/${year}`
         : undefined,
-    source_url: raw.id ? `${camaraBills}/${raw.id}` : undefined,
+    source_url: raw.id ? `${billSources.camara}/${raw.id}` : undefined,
   };
 }
 
@@ -113,7 +111,7 @@ export function camaraVoteRow(data: unknown): VoteRow {
     item_voted: {
       id: itemId,
       identifier: typeof object === 'string' ? object : structured?.identifier,
-      source_url: `${camaraBills}/${itemId}`,
+      source_url: `${billSources.camara}/${itemId}`,
     },
     source_url: `${voteSources.camara}/${identity.id}`,
   };
@@ -166,7 +164,13 @@ export function memberPosition(
 ): { position_code: string; position: VotePosition; known: boolean } | undefined;
 export function memberPosition(chamber: Chamber, code: string, attendanceOnly: boolean) {
   const position = classifyVotePosition(chamber, code);
-  if (attendanceOnly && position !== 'absent' && position !== 'presiding' && position !== 'other')
+  if (
+    attendanceOnly &&
+    position !== 'absent' &&
+    position !== 'present_no_vote' &&
+    position !== 'presiding' &&
+    position !== 'other'
+  )
     return;
   return {
     position_code: code,
@@ -228,7 +232,7 @@ function senateVote(raw: z.infer<typeof senateWire>): SenateVote {
           ? {
               id: raw.idProcesso ?? raw.codigoMateria,
               identifier: raw.identificacao,
-              source_url: raw.idProcesso ? `${senateBills}/${raw.idProcesso}` : undefined,
+              source_url: raw.idProcesso ? `${billSources.senado}/${raw.idProcesso}` : undefined,
             }
           : undefined,
       upstream_totals: [publishedTally.yes, publishedTally.no, publishedTally.abstain].some(
