@@ -1,38 +1,37 @@
 #!/usr/bin/env node
 /**
- * @fileoverview brazil-parliament-mcp-server MCP server entry point.
+ * @fileoverview MCP entry point for Brazil's congressional open-data services.
  * @module index
  */
-
 import { createApp } from '@cyanheads/mcp-ts-core';
-import { echoPrompt } from './mcp-server/prompts/definitions/echo.prompt.js';
-import { echoResource } from './mcp-server/resources/definitions/echo.resource.js';
-import { echoAppUiResource } from './mcp-server/resources/definitions/echo-app-ui.app-resource.js';
-import { echoTool } from './mcp-server/tools/definitions/echo.tool.js';
-import { echoAppTool } from './mcp-server/tools/definitions/echo-app.app-tool.js';
+import { getBillTool } from './mcp-server/tools/definitions/get-bill.tool.js';
+import { getMemberTool } from './mcp-server/tools/definitions/get-member.tool.js';
+import { getVoteTool } from './mcp-server/tools/definitions/get-vote.tool.js';
+import { listReferenceTool } from './mcp-server/tools/definitions/list-reference.tool.js';
+import { searchBillsTool } from './mcp-server/tools/definitions/search-bills.tool.js';
+import { searchExpensesTool } from './mcp-server/tools/definitions/search-expenses.tool.js';
+import { searchMembersTool } from './mcp-server/tools/definitions/search-members.tool.js';
+import { searchSpeechesTool } from './mcp-server/tools/definitions/search-speeches.tool.js';
+import { searchVotesTool } from './mcp-server/tools/definitions/search-votes.tool.js';
 
 await createApp({
   name: 'brazil-parliament-mcp-server',
   title: 'brazil-parliament-mcp-server',
   description:
     'Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.',
-  websiteUrl: 'https://github.com/cyanheads/brazil-parliament-mcp-server',
+  instructions:
+    'Search Brazil’s Câmara dos Deputados and Senado Federal using Portuguese keywords. Pass a bill identifier or chamber and ID from brparl_search_bills to brparl_get_bill for its history. Bills can change numbers between chambers. A symbolic decision may appear only in that history. Use brparl_search_members to find IDs for profiles, speeches and quota expenses. Recent Senate speeches may publish late. Check coverage and next_offset before treating a page as complete. Use brparl_list_reference for chamber codes and identifiers.',
   usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
-  tools: [echoTool, echoAppTool],
-  resources: [echoResource, echoAppUiResource],
-  prompts: [echoPrompt],
-  // Server-level orientation forwarded to the model on every initialize: two to three
-  // cohesive sentences in one string literal, written for the calling agent (which tool
-  // opens a workflow, what chains into what). Operator configuration stays in the README.
-  // instructions: 'Resolve a name to an id with example_search, then pass that id to example_get for the full record. Results are paged; follow nextOffset until it is absent.',
-
-  // Session posture in code rather than in a Dockerfile. MCP_SESSION_MODE still
-  // wins when it is set. Add `require: 'stateful'` — `{ default: 'stateful',
-  // require: 'stateful' }` — when a tool asks the caller for input mid-handler,
-  // so a stateless deployment fails at startup instead of losing that tool.
-  // sessionMode: 'stateless',
-
-  // Release what setup() allocated: a watcher, a socket, a timer the framework
-  // cannot see. Runs after the transport stops and before the logger closes.
-  // teardown(core) { core.logger.info('bye', { requestId: 'shutdown', timestamp: new Date().toISOString() }); },
+  sessionMode: 'stateless',
+  tools: [
+    getBillTool,
+    getMemberTool,
+    getVoteTool,
+    listReferenceTool,
+    searchBillsTool,
+    searchExpensesTool,
+    searchMembersTool,
+    searchSpeechesTool,
+    searchVotesTool,
+  ],
 });

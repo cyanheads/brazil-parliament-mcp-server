@@ -1,0 +1,45 @@
+/** @fileoverview Read one exact published legislative vote and its roll. */
+import { tool, z } from '@cyanheads/mcp-ts-core';
+import { votePositions } from '../../../services/reference/vote-positions.js';
+import { getVote, voteResultSchema } from '../../../services/votes/vote-detail.js';
+import { formatResult } from '../shared/page.js';
+import { attribution, sourceCredit } from '../shared/source-credit.js';
+
+/** Read a vote's published members, totals, affected bills, and leadership positions. */
+export const getVoteTool = tool('brparl_get_vote', {
+  title: 'Get Brazilian Vote',
+  description:
+    'Read one vote by its chamber-specific ID. Filter displayed members by party, state, or position. Counts cover the full published roll. Secret votes can show attendance and aggregate totals.',
+  annotations: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  input: z.strictObject({
+    chamber: z.enum(['camara', 'senado']).describe('Chamber that issued the vote ID.'),
+    id: z
+      .string()
+      .describe('Câmara item-sequence or Senado session/session-vote ID from brparl_search_votes.'),
+    party: z.string().optional().describe('Party abbreviation recorded at the vote.'),
+    state: z.string().optional().describe('State abbreviation recorded at the vote.'),
+    position: z
+      .enum(votePositions)
+      .optional()
+      .describe('Normalized member vote or attendance classification.'),
+  }),
+  output: voteResultSchema,
+  enrichment: {
+    attribution,
+    notice: z
+      .string()
+      .optional()
+      .describe('Publication limitations, unavailable sections, or unrecognized vote codes.'),
+  },
+  async handler(input, ctx) {
+    const { notice, result } = await getVote(ctx, input);
+    if (notice) ctx.enrich.notice(notice);
+    ctx.enrich({ attribution: sourceCredit(result.sources) });
+    return result;
+  },
+  format: (result) => [{ type: 'text', text: formatResult(result) }],
+});

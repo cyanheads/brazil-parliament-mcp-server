@@ -1,0 +1,330 @@
+/**
+ * @fileoverview Allowlisted bill detail, author, relationship and history projections.
+ * @module services/bills/bill-stage
+ */
+import { z } from '@cyanheads/mcp-ts-core';
+import {
+  billRowSchema,
+  camaraBill,
+  camaraListRow,
+  compareBillIds,
+  parseBillIdentifier,
+  positiveId,
+  senadoBill,
+  senadoListRow,
+  upstreamCode,
+  upstreamId,
+  upstreamText,
+  yesNo,
+} from './bill-record.js';
+
+const authorSchema = z
+  .object({
+    id: z.string().optional().describe('Published author ID.'),
+    name: z.string().describe('Author name as published.'),
+    role: z.string().optional().describe('Published role or author type.'),
+    source_url: z.string().optional().describe('Published author URL.'),
+    party: z.string().optional().describe('Published party.'),
+    state: z.string().optional().describe('Published state abbreviation.'),
+  })
+  .describe('A published bill author.');
+const relatedSchema = z
+  .object({
+    id: z.string().optional().describe('Published ID for the related record.'),
+    identifier: z.string().optional().describe('Published bill identifier.'),
+    relation: z
+      .string()
+      .optional()
+      .describe('Explicit relationship, including direction when applicable.'),
+    source_url: z.string().optional().describe('Published related record URL.'),
+  })
+  .describe('A bill linked to this stage.');
+const stepSchema = z
+  .object({
+    id: z.string().optional().describe('Native identifier for the recorded step.'),
+    sequence: z.string().optional().describe('Native sequence for the recorded step.'),
+    date: z.string().describe('Published date and time of the step.'),
+    body: z.string().optional().describe('Legislative body that recorded the step.'),
+    situation: z.string().optional().describe('Published situation description.'),
+    situation_code: z.string().optional().describe('Published situation code.'),
+    action: z.string().optional().describe('Published type of action.'),
+    description: z.string().optional().describe('Original description of the step.'),
+    source_url: z.string().optional().describe('Published step description URL.'),
+  })
+  .describe('An original procedural step.');
+const deliberationSchema = z.object({
+  label: z.string().describe('Published deliberation description.'),
+  code: z.string().optional().describe('Published deliberation or situation code.'),
+  date: z.string().optional().describe('Date or timestamp of the deliberation.'),
+});
+export const matchSchema = z.object({
+  identifier: z.string().describe('Bill identifier used to match the stage.'),
+  basis: z
+    .enum(['input_id', 'exact_identifier', 'listed_number', 'initial_identifier'])
+    .describe('Evidence that identifies the stage.'),
+});
+const sectionSchema = z.object({
+  status: z
+    .enum(['ok', 'unavailable', 'not_published', 'partial'])
+    .describe('Availability of the section.'),
+  total: z.number().nullable().describe('Total published rows, or null when unknown.'),
+});
+export const stageSchema = billRowSchema
+  .extend({
+    explanation: z.string().optional().describe('Published expanded explanation.'),
+    keywords: z.string().optional().describe('Original indexing terms.'),
+    authors: z.array(authorSchema).describe('Published authors in source order.'),
+    regime: z.string().optional().describe('Published procedural regime.'),
+    deliberation: deliberationSchema
+      .optional()
+      .describe('Published deliberation or recorded Câmara action.'),
+    full_text_url: z.string().optional().describe('Published full text URL.'),
+    related_bills: z.array(relatedSchema).describe('Related bills identified by the source.'),
+    attached_bills: z.array(relatedSchema).describe('Bill attachments with an explicit relation.'),
+    matched_by: matchSchema.describe('Evidence used to include this stage.'),
+    last_chamber_step: z
+      .boolean()
+      .optional()
+      .describe('True when Câmara reports its last step or remittance to Senado.'),
+    history_total: z
+      .number()
+      .nullable()
+      .describe('Total recorded history steps, or null when unavailable.'),
+    history_offset: z.number().describe('Offset applied to this stage history.'),
+    history_limit: z.number().describe('Page size applied to this stage history.'),
+    next_history_offset: z
+      .number()
+      .nullable()
+      .describe('Next offset for this stage history, or null when none is known.'),
+    steps: z.array(stepSchema).describe('Recorded steps in descending date and sequence order.'),
+    section_coverage: z
+      .object({
+        authors: sectionSchema.describe('Author coverage.'),
+        related_bills: sectionSchema.describe('Related bills coverage.'),
+        attached_bills: sectionSchema.describe('Machine-readable attachment coverage.'),
+        history: sectionSchema.describe('Recorded steps coverage.'),
+      })
+      .describe('Availability and counts for supplementary sections.'),
+  })
+  .describe('One identified chamber stage and its recorded history page.');
+
+export type BillStage = z.infer<typeof stageSchema>;
+export type BillMatch = z.infer<typeof matchSchema>;
+export type BillStep = z.infer<typeof stepSchema>;
+export type BillAuthor = z.infer<typeof authorSchema>;
+export type RelatedBill = z.infer<typeof relatedSchema>;
+export type SectionCoverage = z.infer<typeof sectionSchema>;
+
+export const camaraStepSchema = z.object({
+  dataHora: z.string().min(1),
+  sequencia: upstreamId,
+  siglaOrgao: upstreamText,
+  codSituacao: upstreamCode,
+  descricaoSituacao: upstreamText,
+  descricaoTramitacao: upstreamText,
+  despacho: upstreamText,
+  url: upstreamText,
+  regime: upstreamText,
+  apreciacao: upstreamText,
+});
+export const camaraDetailSchema = camaraListRow.extend({
+  statusProposicao: camaraStepSchema.extend({ dataHora: upstreamText }).nullish(),
+  ementaDetalhada: upstreamText,
+  keywords: upstreamText,
+  urlInteiroTeor: upstreamText,
+  uriPropPrincipal: upstreamText,
+});
+export const camaraAuthorSchema = z.object({
+  nome: z.string().min(1),
+  uri: upstreamText,
+  tipo: upstreamText,
+  siglaPartido: upstreamText,
+  siglaUf: upstreamText,
+});
+function idFromUrl(url: string | undefined): string | undefined {
+  return positiveId(url?.match(/\/([0-9]+)\/?(?:[?#].*)?$/)?.[1]);
+}
+
+/** Project an author from the Câmara authors list. */
+export function camaraAuthor(raw: z.infer<typeof camaraAuthorSchema>): BillAuthor {
+  return {
+    id: idFromUrl(raw.uri),
+    name: raw.nome,
+    role: raw.tipo,
+    source_url: raw.uri,
+    party: raw.siglaPartido,
+    state: raw.siglaUf,
+  };
+}
+
+/** Project an explicitly related Câmara bill without assigning an undocumented relation. */
+export function camaraRelated(raw: z.infer<typeof camaraListRow>): RelatedBill {
+  const row = camaraBill(raw);
+  return { id: row.id, identifier: row.identifier, source_url: row.source_url };
+}
+
+/** Project a Câmara procedural step. */
+export function camaraStep(raw: z.infer<typeof camaraStepSchema>): BillStep {
+  return {
+    date: raw.dataHora,
+    sequence: raw.sequencia,
+    body: raw.siglaOrgao,
+    situation: raw.descricaoSituacao,
+    situation_code: raw.codSituacao,
+    action: raw.descricaoTramitacao,
+    description: raw.despacho,
+    source_url: raw.url,
+  };
+}
+
+const senadoRelationSchema = z.object({
+  idOutroProcesso: upstreamId,
+  sigla: upstreamText,
+  numero: upstreamId,
+  ano: upstreamCode,
+  tipoRelacao: upstreamText,
+  casaIdentificadora: upstreamText,
+  externaAoCongresso: upstreamText,
+  url: upstreamText,
+});
+const senadoAttachmentSchema = z.object({
+  id: upstreamId,
+  identificacao: upstreamText,
+  tipoApensamento: upstreamText,
+  url: upstreamText,
+});
+const senadoAuthorSchema = z.object({
+  autor: z.string().min(1),
+  codigoParlamentar: upstreamId,
+  idEnte: upstreamId,
+  descricaoTipo: upstreamText,
+  siglaTipo: upstreamText,
+  siglaPartido: upstreamText,
+  uf: upstreamText,
+  url: upstreamText,
+});
+const senadoStepSchema = z.object({
+  id: upstreamId,
+  data: z.string().min(1),
+  descricao: upstreamText,
+  siglaSituacaoIniciada: upstreamText,
+  colegiado: z.object({ sigla: upstreamText, nome: upstreamText }).nullish(),
+  url: upstreamText,
+});
+export const senadoDetailSchema = senadoListRow.extend({
+  sigla: upstreamText,
+  numero: upstreamId,
+  ano: upstreamCode,
+  conteudo: z.object({ ementa: upstreamText, explicacaoEmenta: upstreamText }).nullish(),
+  documento: z
+    .object({
+      dataApresentacao: upstreamText,
+      indexacao: upstreamText,
+      url: upstreamText,
+      autoria: z.array(senadoAuthorSchema).nullish(),
+    })
+    .nullish(),
+  outrosNumeros: z.array(senadoRelationSchema).nullish(),
+  processosRelacionados: z.array(senadoRelationSchema).nullish(),
+  apensadoA: z.array(senadoAttachmentSchema).nullish(),
+  autuacoes: z
+    .array(z.object({ informesLegislativos: z.array(senadoStepSchema).nullish() }))
+    .nullish(),
+  identificacaoProcessoInicial: upstreamText,
+  siglaCasaIniciadora: upstreamText,
+  deliberacao: z
+    .object({ tipoDeliberacao: upstreamText, siglaTipo: upstreamText, data: upstreamText })
+    .nullish(),
+});
+export type CamaraDetail = z.infer<typeof camaraDetailSchema>;
+export type SenadoDetail = z.infer<typeof senadoDetailSchema>;
+
+/** Project a Senado detail using its document and content metadata. */
+export function senadoDetailBill(raw: SenadoDetail) {
+  return senadoBill({
+    ...raw,
+    identificacao:
+      raw.identificacao ??
+      parseBillIdentifier(`${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`)?.canonical,
+    ementa: raw.conteudo?.ementa,
+    dataApresentacao: raw.documento?.dataApresentacao,
+  });
+}
+
+/** Return a canonical number from Senado's cross-reference tuple fields. */
+export function relatedIdentifier(raw: z.infer<typeof senadoRelationSchema>) {
+  return parseBillIdentifier(`${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`);
+}
+
+/** Câmara principal URLs carry an explicit attachment direction. */
+export function camaraAttachment(url: string | undefined): RelatedBill[] {
+  return url ? [{ id: idFromUrl(url), relation: 'attached_to', source_url: url }] : [];
+}
+
+/** Project Senado's published authors, relationships and steps. */
+export function senadoSections(raw: SenadoDetail) {
+  const authors = raw.documento?.autoria?.map(
+    (author): BillAuthor => ({
+      id: author.codigoParlamentar ?? author.idEnte,
+      name: author.autor,
+      role: author.descricaoTipo ?? author.siglaTipo,
+      party: author.siglaPartido,
+      state: author.uf,
+      source_url: author.url,
+    }),
+  );
+  const related = raw.processosRelacionados?.map(
+    (row): RelatedBill => ({
+      id: row.idOutroProcesso,
+      identifier: relatedIdentifier(row)?.canonical,
+      relation: row.tipoRelacao,
+      source_url: row.url,
+    }),
+  );
+  const attached = raw.apensadoA?.map(
+    (row): RelatedBill => ({
+      id: row.id,
+      identifier: row.identificacao,
+      relation: row.tipoApensamento ?? 'attached_to',
+      source_url: row.url,
+    }),
+  );
+  const steps = raw.autuacoes?.flatMap((entry) =>
+    (entry.informesLegislativos ?? []).map(
+      (row): BillStep => ({
+        id: row.id,
+        date: row.data,
+        body: row.colegiado?.sigla ?? row.colegiado?.nome,
+        situation_code: row.siglaSituacaoIniciada,
+        description: row.descricao,
+        source_url: row.url,
+      }),
+    ),
+  );
+  return { authors, related, attached, steps };
+}
+
+/** Sort histories newest first, retaining source order when date and native sequence tie. */
+export function sortSteps(steps: BillStep[]): BillStep[] {
+  return steps.toSorted(
+    (first, second) =>
+      second.date.replace(' ', 'T').localeCompare(first.date.replace(' ', 'T')) ||
+      compareBillIds(second.sequence ?? second.id ?? '', first.sequence ?? first.id ?? ''),
+  );
+}
+
+/** Explicit Senate remittances are distinct from procedural references to Senado. */
+export function isSenadoRemittance(step: BillStep | undefined): boolean {
+  if (!step) return false;
+  return (
+    step.situation_code === '926' ||
+    [step.action, step.situation, step.description].some(
+      (value) => value && /\bremetid[oa]s?\s+ao\s+senado(?:\s+federal)?\b/i.test(value),
+    )
+  );
+}
+
+/** An explicitly external alias cannot identify a legislative chamber record. */
+export function isExternalNumber(raw: z.infer<typeof senadoRelationSchema>): boolean {
+  return yesNo(raw.externaAoCongresso) === true;
+}

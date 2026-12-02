@@ -1,0 +1,309 @@
+/** @fileoverview Vote query scopes, branch availability, and combined offset alignment. */
+import type { Context } from '@cyanheads/mcp-ts-core';
+import {
+  JsonRpcErrorCode,
+  McpError,
+  serviceUnavailable,
+  validationError,
+} from '@cyanheads/mcp-ts-core/errors';
+import {
+  type Chamber,
+  type Coverage,
+  clampLimit,
+  type Page,
+} from '../../mcp-server/tools/shared/page.js';
+import { compareBillIds, parseBillIdentifier, positiveId } from '../bills/bill-record.js';
+import { resolveBill } from '../bills/resolve-bill.js';
+import { isTransient, startOperation } from '../parliament-client.js';
+import { camaraBillVotes, camaraDateVotes } from './camara-vote-search.js';
+import { senateVotes } from './vote-records.js';
+import { type VoteRow, voteSources } from './vote-row.js';
+
+interface VoteSearch {
+  bill?: string | undefined;
+  body?: string | undefined;
+  chamber?: Chamber | 'both' | undefined;
+  end_date?: string | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+  senator_id?: string | undefined;
+  start_date?: string | undefined;
+}
+
+function dateValue(value: string) {
+  const day = new Date(`${value}T00:00:00Z`);
+  if (
+    !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value) ||
+    Number.isNaN(day.getTime()) ||
+    iso(day) !== value
+  ) {
+    throw validationError(
+      'Pass real YYYY-MM-DD calendar days for start_date and end_date in brparl_search_votes.',
+    );
+  }
+  return day;
+}
+
+function iso(day: Date) {
+  return day.toISOString().slice(0, 10);
+}
+
+function plusMonths(day: Date, months: number) {
+  const result = new Date(day);
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months + 1, 0);
+  result.setUTCDate(Math.min(day.getUTCDate(), result.getUTCDate()));
+  return result;
+}
+
+function within(date: string, first?: string, last?: string) {
+  return (!first || date >= first) && (!last || date <= last);
+}
+
+/** Search vote records with Câmara first and Senado second in combined pages. */
+export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page<VoteRow>> {
+  const chamber = input.chamber ?? 'both';
+  const offset = input.offset ?? 0;
+  const { limit, notice } = clampLimit(input.limit, 25, 100);
+  const start = input.start_date?.trim() || undefined;
+  const end = input.end_date?.trim() || undefined;
+  const billText = input.bill?.trim();
+  const bill = billText ? parseBillIdentifier(billText)?.canonical : undefined;
+  const bodyText = input.body?.trim();
+  const plenary = bodyText?.toLowerCase() === 'plenary';
+  const bodyId = plenary ? '180' : positiveId(bodyText);
+  const senatorText = input.senator_id?.trim();
+  const senator = positiveId(senatorText);
+  if (billText && !bill)
+    throw validationError('Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.');
+  if (bodyText && !bodyId)
+    throw validationError('Pass body=plenary or a Câmara body ID to brparl_search_votes.');
+  if (senatorText && !senator)
+    throw validationError('Pass a positive Senado senator_id to brparl_search_votes.');
+  if (Boolean(start) !== Boolean(end))
+    throw validationError('Pass start_date and end_date together to brparl_search_votes.');
+
+  const camaraSupported = chamber !== 'senado' && !senator;
+  const senadoSupported = chamber !== 'camara' && (!bodyId || plenary);
+  if (!camaraSupported && !senadoSupported)
+    throw validationError(
+      'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
+    );
+  if (start && end) {
+    const first = dateValue(start);
+    const last = dateValue(end);
+    if (first > last)
+      throw validationError('Use start_date on or before end_date in brparl_search_votes.');
+    if (senadoSupported && !bill && !senator && last > plusMonths(first, 12)) {
+      throw validationError(
+        'Use a range of at most one calendar year in brparl_search_votes for a date-only Senado search.',
+      );
+    }
+  }
+
+  const today = dateValue(
+    new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(),
+  );
+  const monthStart = new Date(today);
+  monthStart.setUTCDate(monthStart.getUTCDate() - 29);
+  const camaraStart = start ?? (bill ? undefined : iso(monthStart));
+  const camaraEnd = end ?? (bill ? undefined : iso(today));
+  const senateStart = start ?? (bill || senator ? undefined : iso(plusMonths(today, -12)));
+  const senateEnd = end ?? (bill || senator ? undefined : iso(today));
+  const camaraScope = {
+    ...(camaraStart && { start_date: camaraStart }),
+    ...(camaraEnd && { end_date: camaraEnd }),
+    ...(bodyId && { body: bodyId }),
+    ...(bill && { bill }),
+  };
+  const senateScope = {
+    body: 'plenary',
+    ...(senateStart && { start_date: senateStart }),
+    ...(senateEnd && { end_date: senateEnd }),
+    ...(senator && { senator_id: senator }),
+    ...(bill && { bill }),
+  };
+  const signal = startOperation(ctx);
+  const resolved = bill
+    ? await resolveBill(
+        ctx,
+        { identifier: bill },
+        signal,
+        camaraSupported && senadoSupported ? undefined : camaraSupported ? 'camara' : 'senado',
+      )
+    : undefined;
+  const failures: unknown[] = [];
+  async function load<T>(house: Chamber, run: () => Promise<T>): Promise<T | undefined> {
+    try {
+      if (
+        resolved?.coverage.some(
+          (entry) => entry.chamber === house && entry.status === 'unavailable',
+        )
+      ) {
+        throw serviceUnavailable(`${house} bill identity is temporarily unavailable.`);
+      }
+      return await run();
+    } catch (error) {
+      ctx.signal.throwIfAborted();
+      if (!isTransient(error) && !(signal.aborted && signal.reason?.name === 'TimeoutError'))
+        throw error;
+      failures.push(error);
+      return undefined;
+    }
+  }
+  const [camara, senate] = await Promise.all([
+    camaraSupported
+      ? load('camara', async () => {
+          if (camaraStart && camaraEnd && !bill)
+            return camaraDateVotes(ctx, camaraStart, camaraEnd, bodyId, offset, limit, signal);
+          const record = resolved?.records.camara?.row;
+          if (!record) return { items: [], total: 0 };
+          const rows = (await camaraBillVotes(ctx, record, signal)).filter(
+            (row) =>
+              within(row.date, camaraStart, camaraEnd) &&
+              (!bodyId ||
+                row.body?.id === bodyId ||
+                (bodyId === '180' && row.body?.sigla === 'PLEN')),
+          );
+          return {
+            items: rows.slice(offset, offset + limit).map((row) => ({
+              ...row,
+              associated_bill: {
+                id: record.id,
+                identifier: record.identifier,
+                source_url: record.source_url,
+              },
+            })),
+            total: rows.length,
+          };
+        })
+      : undefined,
+    senadoSupported
+      ? load('senado', async () => {
+          const record = resolved?.records.senado?.row;
+          if (bill && !record) return [];
+          const legacy = record?.legacy_matter_id;
+          const query = { dataInicio: senateStart, dataFim: senateEnd, codigoParlamentar: senator };
+          const rows = await senateVotes(
+            ctx,
+            legacy ? { ...query, codigoMateria: legacy } : { ...query, idProcesso: record?.id },
+            signal,
+          );
+          return rows
+            .filter(
+              (vote) =>
+                within(vote.row.date, senateStart, senateEnd) &&
+                (!record ||
+                  vote.row.associated_bill?.id === record.id ||
+                  (legacy && vote.legacy === legacy)) &&
+                (!senator ||
+                  vote.members?.some(
+                    ({ row, known }) =>
+                      known &&
+                      row.id === senator &&
+                      row.position !== 'absent' &&
+                      row.position !== 'presiding',
+                  )),
+            )
+            .toSorted(
+              (a, b) =>
+                b.row.date.localeCompare(a.row.date) ||
+                compareBillIds(b.session, a.session) ||
+                compareBillIds(b.vote, a.vote),
+            )
+            .map(({ row }) => ({
+              ...row,
+              body: { sigla: 'PLEN', name: 'Plenário do Senado Federal' },
+              ...(record && {
+                associated_bill: {
+                  id: record.id,
+                  identifier: record.identifier,
+                  source_url: record.source_url,
+                },
+              }),
+            }));
+        })
+      : undefined,
+  ]);
+  if (!camara && !senate) {
+    const error = failures[0];
+    if (signal.aborted && signal.reason?.name === 'TimeoutError' && !isTransient(error)) {
+      throw new McpError(
+        JsonRpcErrorCode.Timeout,
+        'The vote search exceeded its deadline. Retry brparl_search_votes with narrower dates.',
+      );
+    }
+    throw error;
+  }
+  const coverage: Coverage[] = [];
+  if (chamber !== 'senado')
+    coverage.push({
+      chamber: 'camara',
+      status: camara ? 'ok' : camaraSupported ? 'unavailable' : 'unsupported_filter',
+      total: camara?.total ?? null,
+      ...(camaraSupported && { applied_scope: camaraScope }),
+    });
+  if (chamber !== 'camara')
+    coverage.push({
+      chamber: 'senado',
+      status: senate ? 'ok' : senadoSupported ? 'unavailable' : 'unsupported_filter',
+      total: senate?.length ?? null,
+      ...(senadoSupported && { applied_scope: senateScope }),
+    });
+  const sources = [
+    ...new Set([
+      ...(resolved?.sources ?? []),
+      ...(camaraSupported ? [voteSources.camara] : []),
+      ...(senadoSupported ? [voteSources.senado] : []),
+    ]),
+  ];
+  const unknownAlignment = camaraSupported && !camara;
+  const senateOffset = Math.max(0, offset - (camara?.total ?? 0));
+  const remaining = limit - (camara?.items.length ?? 0);
+  const senateItems =
+    unknownAlignment && offset > 0
+      ? []
+      : (senate?.slice(senateOffset, senateOffset + remaining) ?? []);
+  const items = [...(camara?.items ?? []), ...senateItems];
+  const total = failures.length ? null : (camara?.total ?? 0) + (senate?.length ?? 0);
+  const next = offset + items.length;
+  let continuation: Page<VoteRow>['continuation'];
+  if (failures.length) {
+    if (unknownAlignment && senate && offset > 0) continuation = { chamber: 'senado', offset: 0 };
+    else if (senate && senateOffset + senateItems.length < senate.length)
+      continuation = { chamber: 'senado', offset: senateOffset + senateItems.length };
+    else if (camara && next < camara.total) continuation = { chamber: 'camara', offset: next };
+  }
+  const notices = notice ? [notice] : [];
+  if (total === 0)
+    notices.push(
+      bill
+        ? 'Symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.'
+        : 'Widen the dates or look up a body with brparl_list_reference and topic=committees.',
+    );
+  if (unknownAlignment && offset > 0)
+    notices.push(
+      'Câmara is unavailable. Restart at offset 0 with chamber=senado to page Senado results.',
+    );
+  else if (failures.length)
+    notices.push(
+      'One chamber is temporarily unavailable. Coverage identifies the available results.',
+    );
+  return {
+    items,
+    offset,
+    limit,
+    next_offset: total !== null && next < total ? next : null,
+    total,
+    coverage,
+    sources,
+    ...(unknownAlignment && offset === 0 && { offset_basis: 'senado' }),
+    ...(continuation && { continuation }),
+    ...(notices.length && { notice: notices.join(' ') }),
+  };
+}

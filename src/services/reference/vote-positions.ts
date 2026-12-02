@@ -1,0 +1,45 @@
+/** Official Portuguese vote codes shared by vote tooling and reference lists. */
+import { fold } from '../members/member-wire.js';
+
+export const votePositions = [
+  'yes',
+  'no',
+  'abstain',
+  'obstruction',
+  'absent',
+  'presiding',
+  'other',
+] as const;
+export type VotePosition = (typeof votePositions)[number];
+
+const common = [
+  { code: 'Sim', position: 'yes' },
+  { code: 'Não', position: 'no' },
+  { code: 'Abstenção', position: 'abstain' },
+  { code: 'Obstrução', position: 'obstruction' },
+] as const;
+
+export const voteGlossary = {
+  camara: [...common, { code: 'Artigo 17', position: 'presiding' }],
+  senado: [
+    ...common,
+    { code: 'Presidente', position: 'presiding' },
+    ...['NCom', 'MIS', 'AP', 'LS', 'LP', 'P-NRV'].map((code) => ({
+      code,
+      position: 'absent' as const,
+    })),
+    { code: 'Votou', position: 'other' },
+  ],
+} as const;
+
+/** Match official vote terms while preserving the caller's original raw code separately. */
+export function classifyVotePosition(
+  chamber: keyof typeof voteGlossary,
+  code: string,
+): VotePosition | undefined {
+  const normalized = fold(code.trim());
+  if (chamber === 'senado' && /^(?:PRESIDENTE\b|PRESIDENCIA\b)/.test(normalized))
+    return 'presiding';
+  if (chamber === 'camara' && /^ART(?:IGO|\.)?\s*17\b/.test(normalized)) return 'presiding';
+  return voteGlossary[chamber].find((entry) => fold(entry.code) === normalized)?.position;
+}

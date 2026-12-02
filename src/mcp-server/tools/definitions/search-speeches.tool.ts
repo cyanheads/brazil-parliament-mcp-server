@@ -1,0 +1,61 @@
+/**
+ * @fileoverview Find and read Câmara and Senado speeches in a scoped date window.
+ * @module mcp-server/tools/definitions/search-speeches
+ */
+import { tool, z } from '@cyanheads/mcp-ts-core';
+import { searchSpeeches } from '../../../services/speeches/search-speeches.js';
+import { speechRow } from '../../../services/speeches/speech-list.js';
+import { formatResult, pageInputs, pageSchema } from '../shared/page.js';
+import { attribution, sourceCredit } from '../shared/source-credit.js';
+
+const optionalString = <T extends z.ZodType<string>>(schema: T) =>
+  z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), schema.optional());
+export const searchSpeechesTool = tool('brparl_search_speeches', {
+  description:
+    'Read Portuguese speeches by a deputy or senator, or read all Senado plenary speeches within one month. Search the specified window with contains. Request include_text for complete verbatim transcripts.',
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+  input: z.object({
+    chamber: z.enum(['camara', 'senado']).describe('Chamber publishing the speeches.'),
+    member_id: optionalString(
+      z
+        .string()
+        .trim()
+        .regex(/^0*[1-9]\d*$/)
+        .transform((v) => v.replace(/^0+/, '')),
+    ).describe('Member ID from brparl_search_members. Required for Câmara.'),
+    start_date: optionalString(z.iso.date()).describe(
+      'Inclusive YYYY-MM-DD start. Member windows may span one year, plenary windows one month.',
+    ),
+    end_date: optionalString(z.iso.date()).describe(
+      'Inclusive YYYY-MM-DD end. Provide both dates for an explicit window.',
+    ),
+    contains: optionalString(z.string().trim()).describe(
+      'Literal Portuguese text to find in the selected speech window, ignoring case and accents.',
+    ),
+    include_text: z
+      .boolean()
+      .default(false)
+      .describe('Include the complete available transcript for each selected speech.'),
+    ...pageInputs,
+    limit: z
+      .int()
+      .positive()
+      .optional()
+      .describe('Number of speeches to return, default 10, maximum 50.'),
+  }),
+  output: pageSchema(speechRow).omit({ notice: true }),
+  enrichment: {
+    attribution,
+    notice: z
+      .string()
+      .optional()
+      .describe('Publication lag, incomplete transcript coverage or paging guidance.'),
+  },
+  async handler(input, ctx) {
+    const { notice, ...page } = await searchSpeeches(ctx, input);
+    if (notice) ctx.enrich.notice(notice);
+    ctx.enrich({ attribution: sourceCredit(page.sources) });
+    return page;
+  },
+  format: (result) => [{ type: 'text', text: formatResult(result) }],
+});
