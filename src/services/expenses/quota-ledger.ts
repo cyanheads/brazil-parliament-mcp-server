@@ -2,7 +2,7 @@
  * @fileoverview Calculate complete quota totals in integer cents before slicing expense rows.
  * @module services/expenses/quota-ledger
  */
-import type { ExpenseRow } from './expense-row.js';
+import { brlCents, type ExpenseRow } from './expense-row.js';
 
 interface Group {
   cents: bigint;
@@ -17,7 +17,7 @@ export function quotaLedger(entries: ReadonlyArray<{ row: ExpenseRow; supplierKe
   const suppliers = new Map<string, Group>();
   let total = 0n;
   for (const { row, supplierKey } of entries) {
-    const cents = BigInt(row.amount.replace('.', ''));
+    const cents = brlCents(row.amount);
     total += cents;
     const category = types.get(row.type) ?? { label: row.type, count: 0, cents: 0n };
     category.count++;

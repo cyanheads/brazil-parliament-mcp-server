@@ -5,11 +5,14 @@
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { camaraLedger } from '../../../services/expenses/camara-expenses.js';
-import { senateTotals, senateYear } from '../../../services/expenses/ceaps.js';
+import { ceapsFileUrl, senateLedger, senateTotals } from '../../../services/expenses/ceaps.js';
 import { expenseRow } from '../../../services/expenses/expense-row.js';
-import { quotaLedger } from '../../../services/expenses/quota-ledger.js';
 import { isNotFound, isTransient, startOperation } from '../../../services/parliament-client.js';
-import { brasiliaDay } from '../../../services/shared/parliament-wire.js';
+import {
+  brasiliaDay,
+  camaraBase,
+  senadoAdminBase,
+} from '../../../services/shared/parliament-wire.js';
 import { clampLimit, formatResult, pageInputs, pageSchema } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
@@ -19,6 +22,7 @@ const supplierPattern =
   /^(?:\d{11}|\d{14}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/;
 
 export const searchExpensesTool = tool('brparl_search_expenses', {
+  title: 'Search Brazilian Quota Expenses',
   description:
     'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
@@ -44,13 +48,13 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       .min(1)
       .max(12)
       .optional()
-      .describe('Câmara accounting month, 1 through 12.'),
+      .describe('Quota accounting month, 1 through 12.'),
     supplier_id: z
       .preprocess(
         (v) => (typeof v === 'string' && !v.trim() ? undefined : v),
         z.string().trim().regex(supplierPattern).optional(),
       )
-      .describe('Câmara supplier CPF or CNPJ, with or without punctuation.'),
+      .describe('Supplier CNPJ in either chamber, or CPF in Câmara, with or without punctuation.'),
     ...pageInputs,
   }),
   output: pageSchema(expenseRow)
@@ -95,7 +99,9 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
             .describe('Yearly Senate quota categories.'),
         })
         .optional()
-        .describe('Separate official yearly Senado quota summary when published.'),
+        .describe(
+          'Official full-year Senado quota summary when published, independent of receipt filters.',
+        ),
     }),
   enrichment: {
     attribution,
@@ -108,8 +114,9 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     {
       reason: 'senado_filter_unsupported',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'A month or supplier filter was requested for a senator.',
-      recovery: 'Select camara or remove the month and supplier filters.',
+      when: 'A CPF supplier filter was requested for a senator.',
+      recovery:
+        'The Senado masks individual supplier identifiers. Remove the CPF filter, or use a company CNPJ.',
     },
   ],
   async handler(input, ctx) {
@@ -120,50 +127,46 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     const notices: string[] = clampNotice ? [clampNotice] : [];
     const sources: string[] = [];
     const scope: Record<string, string | number | boolean> = {};
-    let ledger: ReturnType<typeof quotaLedger>;
+    const supplier = input.supplier_id?.replace(/\D/g, '');
+    let ledger: Awaited<ReturnType<typeof senateLedger>>;
     let published: Awaited<ReturnType<typeof senateTotals>>;
     if (input.chamber === 'camara') {
-      const supplier = input.supplier_id?.replace(/\D/g, '');
-      ledger = await camaraLedger(ctx, member, input.year, input.month, supplier, signal);
-      sources.push(`https://dadosabertos.camara.leg.br/api/v2/deputados/${member}/despesas`);
+      const result = await camaraLedger(ctx, member, input.year, input.month, supplier, signal);
+      ledger = result.ledger;
+      if (result.possibleSignDiscrepancy)
+        notices.push(
+          'Câmara receipts show possible sign discrepancies. Totals use the API’s reported amounts.',
+        );
+      sources.push(`${camaraBase}/deputados/${member}/despesas`);
       if (input.year === undefined) scope.window = 'last six months';
       else scope.year = input.year;
       if (input.month !== undefined) scope.month = input.month;
     } else {
-      if (input.month !== undefined || input.supplier_id !== undefined)
-        throw ctx.fail('senado_filter_unsupported');
+      if (supplier?.length === 11) throw ctx.fail('senado_filter_unsupported');
       const year = input.year ?? Number(brasiliaDay().slice(0, 4));
       scope.year = year;
+      if (input.month !== undefined) scope.month = input.month;
+      if (supplier !== undefined) scope.supplier_id = supplier;
       sources.push(
-        `https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps/${year}`,
-        `https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/${member}/recursos-utilizados?ano=${year}`,
+        ceapsFileUrl(year),
+        `${senadoAdminBase}/api/v1/senadores/${member}/recursos-utilizados?ano=${year}`,
       );
-      const [annual, summary] = await Promise.all([
-        senateYear(ctx, year, signal),
+      [ledger, published] = await Promise.all([
+        senateLedger(ctx, member, year, { month: input.month, supplier }, signal),
         senateTotals(ctx, member, year, signal).catch((error: unknown): undefined => {
           signal.throwIfAborted();
           if (!isNotFound(error) && !isTransient(error)) throw error;
           return;
         }),
       ]);
-      published = summary;
       if (!published) notices.push('The separate Senado yearly quota summary is unavailable.');
-      const receipts = annual
-        .filter((entry) => entry.memberId === member)
-        .sort(
-          (a, b) =>
-            (b.row.date ?? '').localeCompare(a.row.date ?? '') ||
-            b.receiptId.length - a.receiptId.length ||
-            b.receiptId.localeCompare(a.receiptId),
-        );
-      ledger = quotaLedger(
-        receipts.map((entry) => ({ row: entry.row, supplierKey: entry.supplierKey })),
-      );
     }
     const total = ledger.items.length;
     if (!total)
       notices.push(
-        'No receipts were found. Confirm the member ID with brparl_search_members or choose another year.',
+        input.chamber === 'senado' && (input.month !== undefined || supplier !== undefined)
+          ? 'No receipts matched the Senado filters. Check the accounting month or company CNPJ, or remove a filter to broaden the search.'
+          : 'No receipts were found. Confirm the member ID with brparl_search_members or choose another year.',
       );
     else if (offset >= total)
       notices.push('The offset is past the last receipt. Use a smaller offset.');

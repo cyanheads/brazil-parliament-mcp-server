@@ -5,8 +5,10 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { senadoAdminGet } from '../parliament-client.js';
+import { compareCode, senadoAdminBase } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { brl, type ExpenseRow, publicSupplierId } from './expense-row.js';
+import { brl, companySupplierId, type ExpenseRow, publicSupplierId } from './expense-row.js';
+import { quotaLedger } from './quota-ledger.js';
 
 const id = z.union([z.number().int().nonnegative(), z.string().regex(/^\d+$/)]).transform(String);
 const sourceRow = z.object({
@@ -32,6 +34,13 @@ interface SenateReceipt {
   supplierKey: string;
 }
 
+const ceapsPath = (year: number) => `/api/v1/senadores/despesas_ceaps/${year}`;
+
+/** Official URL of one year's CEAPS file, which lists every senator's receipts. */
+export function ceapsFileUrl(year: number): string {
+  return senadoAdminBase + ceapsPath(year);
+}
+
 /** Retains only projected receipts. The year file contains every senator. */
 export function senateYear(
   ctx: Context,
@@ -42,12 +51,7 @@ export function senateYear(
     `ceaps:${year}`,
     signal,
     async (loadSignal) => {
-      const response = await senadoAdminGet(
-        ctx,
-        `/api/v1/senadores/despesas_ceaps/${year}`,
-        {},
-        { signal: loadSignal },
-      );
+      const response = await senadoAdminGet(ctx, ceapsPath(year), {}, { signal: loadSignal });
       const parsed = annualFile.safeParse(response.data);
       if (!parsed.success)
         throw serviceUnavailable('The Senate returned an unrecognized annual CEAPS file.');
@@ -84,6 +88,29 @@ export function senateYear(
     },
     { ttlSeconds: 43200, ceaps: true },
   );
+}
+
+/** One senator's matching receipts from the annual file, newest first, with complete totals. */
+export async function senateLedger(
+  ctx: Context,
+  memberId: string,
+  year: number,
+  filters: { month: number | undefined; supplier: string | undefined },
+  signal: AbortSignal,
+) {
+  const { month, supplier } = filters;
+  const receipts = (await senateYear(ctx, year, signal))
+    .filter(
+      (entry) =>
+        entry.memberId === memberId &&
+        (month === undefined || entry.row.month === month) &&
+        (supplier === undefined || companySupplierId(entry.row.supplier_id) === supplier),
+    )
+    .sort(
+      (a, b) =>
+        (b.row.date ?? '').localeCompare(a.row.date ?? '') || compareCode(b.receiptId, a.receiptId),
+    );
+  return quotaLedger(receipts);
 }
 
 /** Return published names of classified expenses in a given Senate file. */
@@ -127,11 +154,11 @@ export async function senateTotals(
   const parsed = senatorSummary.safeParse(response.data);
   if (!parsed.success)
     throw serviceUnavailable('The Senate returned an unrecognized yearly quota summary.');
-  const records = parsed.data.data.filter((item) => item.ano === year);
-  if (!records.length) return;
-  if (records.length !== 1 || !records[0])
+  const [record, ...conflicting] = parsed.data.data.filter((item) => item.ano === year);
+  if (!record) return;
+  if (conflicting.length)
     throw serviceUnavailable('The Senate returned conflicting yearly quota summaries.');
-  const quota = records[0].cotas;
+  const quota = record.cotas;
   return {
     total: brl(quota.totalValor),
     categories: quota.despesas.map((item) => ({ type: item.recurso, amount: brl(item.valor) })),

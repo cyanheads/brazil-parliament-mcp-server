@@ -63,6 +63,7 @@ export function compareCode(left: string, right: string): number {
 
 export const camaraBase = 'https://dadosabertos.camara.leg.br/api/v2';
 export const senadoBase = 'https://legis.senado.leg.br/dadosabertos';
+export const senadoAdminBase = 'https://adm.senado.gov.br/adm-dadosabertos';
 export const optionalUrl = optionalText.pipe(z.url({ protocol: /^https?$/ }).optional());
 
 const brasiliaDateFormat = new Intl.DateTimeFormat('sv-SE', {

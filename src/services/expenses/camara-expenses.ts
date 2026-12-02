@@ -6,7 +6,7 @@ import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { camaraPages } from '../shared/camara-pages.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { brl, type ExpenseRow, publicSupplierId, receiptUrl } from './expense-row.js';
+import { brl, brlCents, type ExpenseRow, publicSupplierId, receiptUrl } from './expense-row.js';
 import { quotaLedger } from './quota-ledger.js';
 
 const documentNumber = z.union([z.string(), z.number()]).nullish();
@@ -30,7 +30,8 @@ function decodeReceipt(data: unknown) {
   if (!parsed.success)
     throw serviceUnavailable('The Câmara returned an unrecognized CEAP receipt.');
   const s = parsed.data;
-  const row: ExpenseRow = {
+  const net = brl(s.valorLiquido);
+  const row = {
     chamber: 'camara',
     year: s.ano,
     month: s.mes,
@@ -41,11 +42,11 @@ function decodeReceipt(data: unknown) {
     document_type: s.tipoDocumento ?? undefined,
     document_number: s.numDocumento == null ? undefined : String(s.numDocumento),
     document_url: receiptUrl(s.urlDocumento),
-    amount: brl(s.valorLiquido),
+    amount: net,
     gross_amount: brl(s.valorDocumento),
     disallowed_amount: brl(s.valorGlosa),
-    net_amount: brl(s.valorLiquido),
-  };
+    net_amount: net,
+  } satisfies ExpenseRow;
   return {
     row,
     supplierKey: s.cnpjCpfFornecedor || JSON.stringify(['supplier', s.nomeFornecedor]),
@@ -61,22 +62,32 @@ export function camaraLedger(
   supplier: string | undefined,
   signal: AbortSignal,
 ) {
-  const load = async (loadSignal: AbortSignal) => {
-    const { items, headers } = await camaraPages(
-      ctx,
-      `/deputados/${memberId}/despesas`,
-      {
-        ano: year,
-        mes: month,
-        cnpjCpfFornecedor: supplier,
-        ordenarPor: 'dataDocumento',
-        ordem: 'DESC',
-      },
-      decodeReceipt,
-      { signal: loadSignal, bypass: supplier?.length === 11 },
-    );
-    return { data: quotaLedger(items), headers };
-  };
-  if (supplier?.length === 11) return load(signal).then((result) => result.data);
-  return cachedProjection(JSON.stringify(['ceap', memberId, year, month, supplier]), signal, load);
+  // A CPF filter is an individual's identifier: neither this cache nor the HTTP cache keeps it.
+  const bypass = supplier?.length === 11;
+  return cachedProjection(
+    JSON.stringify(['ceap', memberId, year, month, supplier]),
+    signal,
+    async (loadSignal) => {
+      const { items, headers } = await camaraPages(
+        ctx,
+        `/deputados/${memberId}/despesas`,
+        {
+          ano: year,
+          mes: month,
+          cnpjCpfFornecedor: supplier,
+          ordenarPor: 'dataDocumento',
+          ordem: 'DESC',
+        },
+        decodeReceipt,
+        { signal: loadSignal, bypass },
+      );
+      // A sign reversal is a warning signal. The published net can also represent a credit.
+      const possibleSignDiscrepancy = items.some(
+        ({ row: { net_amount: net, gross_amount: gross, disallowed_amount: disallowed } }) =>
+          net !== '0.00' && brlCents(net) === brlCents(disallowed) - brlCents(gross),
+      );
+      return { data: { ledger: quotaLedger(items), possibleSignDiscrepancy }, headers };
+    },
+    { bypass },
+  );
 }

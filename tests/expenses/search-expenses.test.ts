@@ -246,8 +246,33 @@ it('reuses the redacted annual Senado file across members and publishes separate
   ).toHaveLength(1);
 });
 
+it('preserves a genuine negative Câmara credit and a zero net without a sign notice', async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      dados: [
+        { ...receipt, valorDocumento: -12.34, valorGlosa: 0, valorLiquido: -12.34 },
+        { ...receipt, valorDocumento: 0.21, valorGlosa: 0.21, valorLiquido: 0 },
+      ],
+    }),
+  );
+  const result = success(
+    await runToolContract(searchExpensesTool, { ...member, member_id: '9020' }),
+  );
+  expect(result.data).toMatchObject({
+    grand_total: '-12.34',
+    items: [{ amount: '-12.34' }, { amount: '0.00' }],
+  });
+  expect(result.data).not.toHaveProperty('notice');
+  expect(result.text).toContain('"-12.34"');
+  expect(result.text).not.toContain('sign discrepancies');
+});
+
 it('provides Senate filter recovery on both wire surfaces before any network call', async () => {
-  const result = await runToolContract(searchExpensesTool, { ...member, chamber: 'senado' });
+  const result = await runToolContract(searchExpensesTool, {
+    ...member,
+    chamber: 'senado',
+    supplier_id: cpfA,
+  });
   expect(result).toMatchObject({
     isError: true,
     structuredContent: {
@@ -256,12 +281,135 @@ it('provides Senate filter recovery on both wire surfaces before any network cal
         data: {
           reason: 'senado_filter_unsupported',
           recovery: {
-            hint: 'Select camara or remove the month and supplier filters.',
+            hint: 'The Senado masks individual supplier identifiers. Remove the CPF filter, or use a company CNPJ.',
           },
         },
       },
     },
   });
-  expect(JSON.stringify(result.content)).toContain('Select camara or remove the month');
+  expect(JSON.stringify(result.content)).toContain(
+    'The Senado masks individual supplier identifiers',
+  );
+  expect(JSON.stringify(result)).not.toContain(cpfA);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('combines Senado accounting month and company filters before totals and pages', async () => {
+  const cnpj = '99000000000001';
+  const formatted = '99.000.000/0000-01';
+  const base = {
+    ano: 2017,
+    mes: 3,
+    data: '2017-03-01',
+    tipoDespesa: 'Papel',
+    fornecedor: 'Fictício',
+    codSenador: 9021,
+    valorReembolsado: 0.1,
+  };
+  fetchMock.mockImplementation(async (url) => {
+    if (url.pathname.endsWith('/despesas_ceaps/2017'))
+      return Response.json([
+        { ...base, id: 1, cpfCnpj: formatted },
+        { ...base, id: 2, cpfCnpj: formatted, valorReembolsado: 0.2 },
+        { ...base, id: 3, cpfCnpj: cnpj, mes: 4, valorReembolsado: 0.4 },
+        { ...base, id: 4, cpfCnpj: '990.***.***-01', valorReembolsado: 0.8 },
+        { ...base, id: 5, cpfCnpj: formatted, codSenador: 9022, valorReembolsado: 1.6 },
+      ]);
+    return Response.json({
+      statusCode: 200,
+      data: [{ ano: 2017, cotas: { totalValor: 10, despesas: [] } }],
+    });
+  });
+  const query = { chamber: 'senado', year: 2017, member_id: '9021' } as const;
+  const run = async (filters: Record<string, unknown>) =>
+    success(await runToolContract(searchExpensesTool, { ...query, ...filters }));
+  const month = await run({ month: 3 });
+  expect(month.data).toMatchObject({ total: 3, grand_total: '1.10' });
+  const company = await run({ supplier_id: cnpj });
+  expect(company.data).toMatchObject({ total: 3, grand_total: '0.70' });
+  const scope = { year: 2017, month: 3, supplier_id: cnpj };
+  const ledger = {
+    total: 2,
+    grand_total: '0.30',
+    totals_by_type: [{ type: 'Papel', count: 2, amount: '0.30' }],
+    totals_by_supplier: [{ supplier_id: formatted, count: 2, amount: '0.30' }],
+    senado_yearly_totals: { total: '10.00' },
+    coverage: [{ applied_scope: scope }],
+  };
+  const combined = await run({ month: 3, supplier_id: formatted, limit: 1 });
+  expect(combined.data).toMatchObject({ ...ledger, items: [{ amount: '0.20' }], next_offset: 1 });
+  expect(combined.text).toContain('"0.30"');
+  expect(combined.text).toContain('"10.00"');
+  expect(combined.text).toContain(cnpj);
+  const continued = await run({ month: 3, supplier_id: cnpj, offset: 1, limit: 200 });
+  expect(continued.data).toMatchObject({
+    ...ledger,
+    items: [{ amount: '0.10' }],
+    limit: 100,
+    next_offset: null,
+  });
+  expect(continued.text).toContain('capped at 100');
+  const past = await run({ month: 3, supplier_id: cnpj, offset: 2 });
+  expect(past.data).toMatchObject({
+    ...ledger,
+    items: [],
+    notice: expect.stringContaining('past the last receipt'),
+  });
+  const miss = await run({ month: 5, supplier_id: cnpj });
+  expect(miss.data).toMatchObject({
+    total: 0,
+    items: [],
+    grand_total: '0.00',
+    senado_yearly_totals: { total: '10.00' },
+  });
+  expect(miss.text).toContain('No receipts matched the Senado filters');
+  expect(miss.text).toContain('accounting month or company CNPJ');
+  const invalid = await runToolContract(searchExpensesTool, { ...query, month: 13 });
+  expect(invalid.isError).toBe(true);
+  expect(JSON.stringify(invalid.content)).toContain('month');
+  expect(
+    fetchMock.mock.calls.filter(([url]) => url.pathname.includes('despesas_ceaps')),
+  ).toHaveLength(1);
+});
+
+it('flags a possible Câmara sign discrepancy beyond the requested page even when the total is positive', async () => {
+  const id = '9023';
+  const next = `/api/v2/deputados/${id}/despesas?pagina=2&itens=100`;
+  fetchMock
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          dados: Array.from({ length: 100 }, () => receipt),
+          links: [{ rel: 'next', href: next }],
+        },
+        { headers: { 'x-total-count': '101' } },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          dados: [{ ...receipt, valorLiquido: -0.1 }],
+        },
+        { headers: { 'x-total-count': '101' } },
+      ),
+    );
+  const input = { ...member, member_id: id, limit: 1 };
+  const first = success(await runToolContract(searchExpensesTool, input));
+  expect(first.data).toMatchObject({
+    total: 101,
+    next_offset: 1,
+    grand_total: '9.90',
+    items: [{ amount: '0.10' }],
+    notice: expect.stringContaining('possible sign discrepancies'),
+  });
+  expect(first.text).toContain('possible sign discrepancies');
+  expect(first.text).toContain('API’s reported amounts');
+  const last = success(await runToolContract(searchExpensesTool, { ...input, offset: 100 }));
+  expect(last.data).toMatchObject({
+    grand_total: '9.90',
+    items: [{ amount: '-0.10', net_amount: '-0.10' }],
+    notice: expect.stringContaining('possible sign discrepancies'),
+  });
+  expect(last.text).toContain('"-0.10"');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

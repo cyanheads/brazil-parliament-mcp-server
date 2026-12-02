@@ -25,11 +25,19 @@ export const expenseRow = z.object({
 
 export type ExpenseRow = z.infer<typeof expenseRow>;
 
+const companyIdPattern = /^\d{14}$|^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/;
+
+/** Return the digits of a recognized numeric company identifier. */
+export function companySupplierId(value: string | null | undefined): string | undefined {
+  if (value && companyIdPattern.test(value)) return value.replace(/\D/g, '');
+  return undefined;
+}
+
 /** The Senado mask reveals only the first three and last two digits. */
 export function publicSupplierId(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
   if (/^\d{3}\.\*{3}\.\*{3}-\d{2}$/.test(value)) return value;
-  if (/^\d{14}$|^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(value)) return value;
+  if (companyIdPattern.test(value)) return value;
   if (!/^\d{11}$|^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(value)) return undefined;
   const digits = value.replace(/\D/g, '');
   return `${digits.slice(0, 3)}.***.***-${digits.slice(-2)}`;
@@ -46,9 +54,15 @@ export function brl(value: number): string {
   return `${whole}.${fraction.padEnd(2, '0')}`;
 }
 
+/** Convert a validated BRL decimal string to integer cents. */
+export function brlCents(value: string): bigint {
+  return BigInt(value.replace('.', ''));
+}
+
 /** Receipts can identify payees in any component of the document URL. */
 export function receiptUrl(value: string | null | undefined): string | undefined {
-  const url = value ? URL.parse(value) : null;
+  if (!value) return undefined;
+  const url = URL.parse(value);
   if (
     !url ||
     (url.protocol !== 'https:' && url.protocol !== 'http:') ||
@@ -63,5 +77,5 @@ export function receiptUrl(value: string | null | undefined): string | undefined
     if (error instanceof URIError) return undefined;
     throw error;
   }
-  return value ?? undefined;
+  return value;
 }
