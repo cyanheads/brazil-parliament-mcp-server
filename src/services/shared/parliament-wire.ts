@@ -1,4 +1,4 @@
-/** Safe projections for the official member and reference feeds. */
+/** Shared wire decoders and source vocabulary for official parliamentary feeds. */
 
 import { z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
@@ -65,12 +65,23 @@ export const camaraBase = 'https://dadosabertos.camara.leg.br/api/v2';
 export const senadoBase = 'https://legis.senado.leg.br/dadosabertos';
 export const optionalUrl = optionalText.pipe(z.url({ protocol: /^https?$/ }).optional());
 
-/** Return the Brasília calendar day used for active legislature and CEAPS scope. */
+const brasiliaDateFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Return the current Brasília calendar day in YYYY-MM-DD form. */
 export function brasiliaDay(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  return brasiliaDateFormat.format(new Date());
+}
+
+/** Shift a UTC calendar day by whole months, clamping to the end of the destination month. */
+export function plusMonths(day: Date, months: number): Date {
+  const result = new Date(day);
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months + 1, 0);
+  result.setUTCDate(Math.min(day.getUTCDate(), result.getUTCDate()));
+  return result;
 }

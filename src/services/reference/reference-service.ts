@@ -3,6 +3,8 @@ import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import { senateExpenseTypes } from '../expenses/ceaps.js';
+import { camaraGet, senadoGet } from '../parliament-client.js';
+import { camaraPages } from '../shared/camara-pages.js';
 import {
   brasiliaDay,
   camaraBase,
@@ -15,9 +17,7 @@ import {
   senadoBase,
   text,
   wrapped,
-} from '../members/member-wire.js';
-import { camaraGet, senadoGet } from '../parliament-client.js';
-import { camaraPages } from '../shared/camara-pages.js';
+} from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { voteGlossary, votePositions } from './vote-positions.js';
 

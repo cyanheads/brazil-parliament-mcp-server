@@ -65,7 +65,7 @@ export const matchSchema = z.object({
 });
 const sectionSchema = z.object({
   status: z
-    .enum(['ok', 'unavailable', 'not_published', 'partial'])
+    .enum(['ok', 'unavailable', 'not_published', 'partial', 'not_requested'])
     .describe('Availability of the section.'),
   total: z.number().nullable().describe('Total published rows, or null when unknown.'),
 });
@@ -79,8 +79,14 @@ export const stageSchema = billRowSchema
       .optional()
       .describe('Published deliberation or recorded Câmara action.'),
     full_text_url: z.string().optional().describe('Published full text URL.'),
-    related_bills: z.array(relatedSchema).describe('Related bills identified by the source.'),
-    attached_bills: z.array(relatedSchema).describe('Bill attachments with an explicit relation.'),
+    related_bills: z
+      .array(relatedSchema)
+      .optional()
+      .describe('Related bills identified by the source, omitted when not requested.'),
+    attached_bills: z
+      .array(relatedSchema)
+      .optional()
+      .describe('Bill attachments with an explicit relation, omitted when not requested.'),
     matched_by: matchSchema.describe('Evidence used to include this stage.'),
     last_chamber_step: z
       .boolean()
@@ -180,7 +186,7 @@ export function camaraStep(raw: z.infer<typeof camaraStepSchema>): BillStep {
 const senadoRelationSchema = z.object({
   idOutroProcesso: upstreamId,
   sigla: upstreamText,
-  numero: upstreamId,
+  numero: upstreamCode,
   ano: upstreamCode,
   tipoRelacao: upstreamText,
   casaIdentificadora: upstreamText,
@@ -213,7 +219,7 @@ const senadoStepSchema = z.object({
 });
 export const senadoDetailSchema = senadoListRow.extend({
   sigla: upstreamText,
-  numero: upstreamId,
+  numero: upstreamCode,
   ano: upstreamCode,
   conteudo: z.object({ ementa: upstreamText, explicacaoEmenta: upstreamText }).nullish(),
   documento: z
@@ -241,14 +247,17 @@ export type SenadoDetail = z.infer<typeof senadoDetailSchema>;
 
 /** Project a Senado detail using its document and content metadata. */
 export function senadoDetailBill(raw: SenadoDetail) {
-  return senadoBill({
-    ...raw,
-    identificacao:
-      raw.identificacao ??
-      parseBillIdentifier(`${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`)?.canonical,
-    ementa: raw.conteudo?.ementa,
-    dataApresentacao: raw.documento?.dataApresentacao,
-  });
+  const detailTuple = parseBillIdentifier(
+    `${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`,
+  );
+  return senadoBill(
+    {
+      ...raw,
+      ementa: raw.conteudo?.ementa,
+      dataApresentacao: raw.documento?.dataApresentacao,
+    },
+    detailTuple,
+  );
 }
 
 /** Return a canonical number from Senado's cross-reference tuple fields. */
@@ -262,7 +271,7 @@ export function camaraAttachment(url: string | undefined): RelatedBill[] {
 }
 
 /** Project Senado's published authors, relationships and steps. */
-export function senadoSections(raw: SenadoDetail) {
+export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
   const authors = raw.documento?.autoria?.map(
     (author): BillAuthor => ({
       id: author.codigoParlamentar ?? author.idEnte,
@@ -273,22 +282,26 @@ export function senadoSections(raw: SenadoDetail) {
       source_url: author.url,
     }),
   );
-  const related = raw.processosRelacionados?.map(
-    (row): RelatedBill => ({
-      id: row.idOutroProcesso,
-      identifier: relatedIdentifier(row)?.canonical,
-      relation: row.tipoRelacao,
-      source_url: row.url,
-    }),
-  );
-  const attached = raw.apensadoA?.map(
-    (row): RelatedBill => ({
-      id: row.id,
-      identifier: row.identificacao,
-      relation: row.tipoApensamento ?? 'attached_to',
-      source_url: row.url,
-    }),
-  );
+  const related = includeRelated
+    ? raw.processosRelacionados?.map(
+        (row): RelatedBill => ({
+          id: row.idOutroProcesso,
+          identifier: relatedIdentifier(row)?.canonical,
+          relation: row.tipoRelacao,
+          source_url: row.url,
+        }),
+      )
+    : undefined;
+  const attached = includeRelated
+    ? raw.apensadoA?.map(
+        (row): RelatedBill => ({
+          id: row.id,
+          identifier: row.identificacao,
+          relation: row.tipoApensamento ?? 'attached_to',
+          source_url: row.url,
+        }),
+      )
+    : undefined;
   const steps = raw.autuacoes?.flatMap((entry) =>
     (entry.informesLegislativos ?? []).map(
       (row): BillStep => ({

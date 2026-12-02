@@ -4,6 +4,7 @@ import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { expect, it } from 'vitest';
 import { getBillTool } from '@/mcp-server/tools/definitions/get-bill.tool.js';
 import { searchBillsTool } from '@/mcp-server/tools/definitions/search-bills.tool.js';
+import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
 import {
   camara,
   route,
@@ -17,6 +18,156 @@ const deputyBill = { id: 31, siglaTipo: 'PL', numero: 7, ano: 2042, ementa: 'Pon
 const senateBill = { id: 51, identificacao: 'PL 009/2042 (Substitutivo)', ementa: 'Texto revisto' };
 const c = `${camara}/proposicoes`;
 const s = `${senado}/processo`;
+
+const reissues = [39, 40, 41].map((sequence) => ({
+  id: 3055442 + sequence,
+  identificacao: `MPV 2163-${sequence}/2001`,
+}));
+const dotted = { id: 151, identificacao: 'R.S 1/2019' };
+
+it('keeps dotted types and all reissues in the default Senado result', async () => {
+  upstream(
+    route(c, { dados: [deputyBill] }, { total: 1 }),
+    route(s, [dotted, ...reissues], { query: { tramitando: 'S' } }),
+  );
+  success(
+    await runToolContract(searchBillsTool, {}),
+    {
+      coverage: [
+        { chamber: 'camara', status: 'ok', total: 1 },
+        { chamber: 'senado', status: 'ok', total: 4 },
+      ],
+      items: [
+        { identifier: 'PL 7/2042' },
+        { identifier: 'R.S 1/2019' },
+        { identifier: 'MPV 2163-39/2001' },
+        { identifier: 'MPV 2163-40/2001' },
+        { identifier: 'MPV 2163-41/2001' },
+      ],
+    },
+    ['R.S 1/2019', 'MPV 2163-39/2001', 'MPV 2163-40/2001', 'MPV 2163-41/2001'],
+  );
+});
+
+it('selects the intended Senado reissue for detail and votes without sending the suffix upstream', async () => {
+  const senadoQuery = { sigla: 'MPV', numero: '2163', ano: '2001' };
+  const http = upstream(
+    route(c, { dados: [] }, { total: 0 }),
+    route(s, reissues, { query: senadoQuery }),
+    route(`${s}/3055483`, { ...reissues[2], id: 3055483, sigla: 'MPV', numero: '2163', ano: 2001 }),
+    route(`${senado}/votacao`, [], { query: { idProcesso: '3055483' } }),
+  );
+  const matches = await runToolContract(searchBillsTool, {
+    chamber: 'senado',
+    type: 'MPV',
+    number: '02163-041',
+    year: 2001,
+  });
+  const identifier = searchBillsTool.output.parse(matches.structuredContent).items[0]?.identifier;
+  success(matches, { total: 1, items: [{ id: '3055483', identifier: 'MPV 2163-41/2001' }] }, [
+    'MPV 2163-41/2001',
+  ]);
+  success(
+    await runToolContract(getBillTool, { identifier }),
+    { found: true, stages: [{ id: '3055483', identifier: 'MPV 2163-41/2001' }] },
+    ['3055483', 'MPV 2163-41/2001'],
+  );
+  success(
+    await runToolContract(searchVotesTool, { chamber: 'senado', bill: identifier }),
+    { total: 0, coverage: [{ status: 'ok', applied_scope: { bill: 'MPV 2163-41/2001' } }] },
+    ['MPV 2163-41/2001', 'Symbolic approvals'],
+  );
+  expect(http.calls.some(({ request }) => request.url.includes('numero=2163-41'))).toBe(false);
+
+  const ambiguous = await runToolContract(getBillTool, { identifier: 'MPV 2163/2001' });
+  expect(ambiguous.isError).toBe(true);
+  expect(ambiguous.structuredContent).toMatchObject({
+    error: {
+      data: {
+        reason: 'ambiguous_bill',
+        candidates: reissues.map((row) => ({ id: String(row.id), identifier: row.identificacao })),
+      },
+    },
+  });
+  for (const row of reissues) expect(wireText(ambiguous)).toContain(row.identificacao);
+
+  success(
+    await runToolContract(getBillTool, { identifier: 'MPV 2163-42/2001' }),
+    {
+      found: false,
+      stages: [],
+      coverage: [
+        { chamber: 'camara', status: 'not_found_under_known_numbers' },
+        { chamber: 'senado', status: 'not_found_under_known_numbers' },
+      ],
+    },
+    ['MPV 2163-42/2001', 'not_found_under_known_numbers'],
+  );
+  const invalid = await runToolContract(getBillTool, { identifier: 'MPV 2163-0/2001' });
+  expect(invalid.isError).toBe(true);
+  expect(invalid.structuredContent).toMatchObject({
+    error: { code: JsonRpcErrorCode.ValidationError },
+  });
+  expect(wireText(invalid)).toContain('Pass identifier alone');
+});
+
+it('round-trips a dotted sigla through Senado search and detail', async () => {
+  const query = { sigla: 'R.S', numero: '1', ano: '2019' };
+  upstream(
+    route(c, { dados: [] }, { total: 0 }),
+    route(s, [dotted], { query }),
+    route(`${s}/151`, { ...dotted, sigla: 'R.S', numero: '1', ano: 2019 }),
+  );
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'senado',
+      type: 'r.s',
+      number: '1',
+      year: 2019,
+    }),
+    { total: 1, items: [{ id: '151', identifier: 'R.S 1/2019', type: 'R.S' }] },
+    ['R.S 1/2019'],
+  );
+  success(
+    await runToolContract(getBillTool, { identifier: 'r.s 01/2019' }),
+    { found: true, stages: [{ id: '151', identifier: 'R.S 1/2019', type: 'R.S' }] },
+    ['R.S 1/2019'],
+  );
+});
+
+it('round-trips a canonical Senado identifier while preserving the published substitute label', async () => {
+  const published = 'PL 4253/2020 (Substitutivo-CD)';
+  const row = { id: 7823403, identificacao: published, ementa: 'Nova Lei das Licitações' };
+  upstream(
+    route(c, { dados: [] }, { total: 0, query: { siglaTipo: 'PL', numero: '4253', ano: '2020' } }),
+    route(s, [row], { query: { sigla: 'PL', numero: '4253', ano: '2020' } }),
+    route(`${s}/7823403`, { ...row, sigla: 'PL', numero: '04253', ano: 2020 }),
+    route(`${senado}/votacao`, [], { query: { idProcesso: '7823403' } }),
+  );
+  const search = await runToolContract(searchBillsTool, {
+    chamber: 'senado',
+    type: 'PL',
+    number: '4253',
+    year: 2020,
+  });
+  const returned = searchBillsTool.output.parse(search.structuredContent).items[0];
+  expect(returned?.identifier).toBe('PL 4253/2020');
+  const identifier = returned?.identifier;
+  success(search, { items: [{ identifier: 'PL 4253/2020', published_identifier: published }] }, [
+    '"PL 4253/2020"',
+    published,
+  ]);
+  success(
+    await runToolContract(getBillTool, { identifier }),
+    { found: true, stages: [{ identifier: 'PL 4253/2020', published_identifier: published }] },
+    ['"PL 4253/2020"', published],
+  );
+  success(
+    await runToolContract(searchVotesTool, { chamber: 'senado', bill: identifier }),
+    { items: [], total: 0, coverage: [{ status: 'ok', total: 0 }] },
+    ['Symbolic approvals', 'PL 4253/2020'],
+  );
+});
 
 it('pages over Câmara first and normalizes the Senado identifier without detail calls', async () => {
   const http = upstream(
@@ -288,4 +439,81 @@ it('returns an identified bill with its partial coverage when the other chamber 
     },
     ['31', 'unavailable', 'brparl_search_votes'],
   );
+});
+
+it('omits relationship lists on later history pages without losing chamber aliases or steps', async () => {
+  const http = upstream(
+    route(`${s}/51`, {
+      ...senateBill,
+      siglaCasaIniciadora: 'CD',
+      outrosNumeros: [{ casaIdentificadora: 'CD', sigla: 'PL', numero: '007', ano: 2042 }],
+      processosRelacionados: [{ idOutroProcesso: 888, sigla: 'RQS', numero: '71', ano: 2042 }],
+      apensadoA: [{ id: 999, identificacao: 'RQS 72/2042' }],
+      autuacoes: [
+        {
+          informesLegislativos: [
+            { id: 11, data: '2042-02-25', descricao: 'Protocolo Senado' },
+            { id: 12, data: '2042-03-01', descricao: 'Aprovação Senado' },
+          ],
+        },
+      ],
+    }),
+    route(c, { dados: [deputyBill] }, { total: 1, query: { numero: '7' } }),
+    route(c, { dados: [] }, { total: 0, query: { numero: '9' } }),
+    route(`${c}/31`, { dados: { ...deputyBill, uriPropPrincipal: `${c}/777` } }),
+    route(`${c}/31/autores`, { dados: [] }),
+    route(`${c}/31/relacionadas`, { dados: [{ ...deputyBill, id: 555, numero: 5 }] }),
+    route(`${c}/31/tramitacoes`, {
+      dados: [
+        { dataHora: '2042-02-24T12:00:00', sequencia: 1, despacho: 'Protocolo Câmara' },
+        { dataHora: '2042-02-25T12:00:00', sequencia: 2, despacho: 'Aprovação Câmara' },
+      ],
+    }),
+  );
+  const selector = { chamber: 'senado', id: '51', history_limit: 1 } as const;
+  const first = await runToolContract(getBillTool, selector);
+  success(
+    first,
+    {
+      stages: [
+        { related_bills: [{ id: '555' }], attached_bills: [{ id: '777' }], next_history_offset: 1 },
+        { related_bills: [{ id: '888' }], attached_bills: [{ id: '999' }], next_history_offset: 1 },
+      ],
+    },
+    ['555', '777', '888', '999'],
+  );
+  const next = await runToolContract(getBillTool, {
+    ...selector,
+    include_related: false,
+    history_offset: 1,
+  });
+  const omitted = { status: 'not_requested', total: null };
+  const rendered = success(
+    next,
+    {
+      found: true,
+      stages: [
+        {
+          id: '31',
+          matched_by: { basis: 'listed_number' },
+          steps: [{ description: 'Protocolo Câmara' }],
+          history_total: 2,
+          section_coverage: { related_bills: omitted, attached_bills: omitted },
+        },
+        {
+          id: '51',
+          steps: [{ description: 'Protocolo Senado' }],
+          history_total: 2,
+          section_coverage: { related_bills: omitted, attached_bills: omitted },
+        },
+      ],
+    },
+    ['Protocolo Câmara', 'Protocolo Senado', 'not_requested'],
+  );
+  for (const index of [0, 1]) {
+    expect(next.structuredContent).not.toHaveProperty(`stages.${index}.related_bills`);
+    expect(next.structuredContent).not.toHaveProperty(`stages.${index}.attached_bills`);
+  }
+  for (const id of ['555', '777', '888', '999']) expect(rendered).not.toContain(id);
+  expect(http.calls.filter(({ request }) => request.url.endsWith('/relacionadas'))).toHaveLength(1);
 });

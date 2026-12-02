@@ -1,0 +1,243 @@
+# brazil-parliament-mcp-server - Directory Structure
+
+Generated on: 2026-12-02 01:12:17
+
+```text
+brazil-parliament-mcp-server/
+├── .claude-plugin/
+│   └── plugin.json
+├── .codex-plugin/
+│   ├── mcp.json
+│   └── plugin.json
+├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.yml
+│   │   ├── config.yml
+│   │   └── feature_request.yml
+│   ├── workflows/
+│   │   └── codeql.yml
+│   ├── CODE_OF_CONDUCT.md
+│   ├── CONTRIBUTING.md
+│   ├── FUNDING.yml
+│   └── SECURITY.md
+├── .vscode/
+│   ├── extensions.json
+│   └── settings.json
+├── changelog/
+│   └── template.md
+├── docs/
+│   └── design.md
+├── framework-skills/
+│   ├── add-app-tool/
+│   │   └── SKILL.md
+│   ├── add-prompt/
+│   │   └── SKILL.md
+│   ├── add-resource/
+│   │   └── SKILL.md
+│   ├── add-service/
+│   │   └── SKILL.md
+│   ├── add-skill/
+│   │   └── SKILL.md
+│   ├── add-test/
+│   │   └── SKILL.md
+│   ├── add-tool/
+│   │   └── SKILL.md
+│   ├── api-auth/
+│   │   └── SKILL.md
+│   ├── api-canvas/
+│   │   └── SKILL.md
+│   ├── api-config/
+│   │   └── SKILL.md
+│   ├── api-context/
+│   │   └── SKILL.md
+│   ├── api-errors/
+│   │   └── SKILL.md
+│   ├── api-linter/
+│   │   └── SKILL.md
+│   ├── api-mirror/
+│   │   └── SKILL.md
+│   ├── api-services/
+│   │   ├── references/
+│   │   │   ├── graph.md
+│   │   │   ├── llm.md
+│   │   │   └── speech.md
+│   │   └── SKILL.md
+│   ├── api-telemetry/
+│   │   └── SKILL.md
+│   ├── api-testing/
+│   │   └── SKILL.md
+│   ├── api-utils/
+│   │   ├── references/
+│   │   │   ├── formatting.md
+│   │   │   ├── parsing.md
+│   │   │   └── security.md
+│   │   └── SKILL.md
+│   ├── api-workers/
+│   │   └── SKILL.md
+│   ├── code-simplifier/
+│   │   └── SKILL.md
+│   ├── design-mcp-server/
+│   │   └── SKILL.md
+│   ├── field-test/
+│   │   └── SKILL.md
+│   ├── git-wrapup/
+│   │   └── SKILL.md
+│   ├── maintenance/
+│   │   └── SKILL.md
+│   ├── orchestrations/
+│   │   ├── workflows/
+│   │   │   ├── field-test-fix.md
+│   │   │   ├── fix-wrapup-release.md
+│   │   │   ├── greenfield-build.md
+│   │   │   └── maintenance-release.md
+│   │   └── SKILL.md
+│   ├── polish-docs-meta/
+│   │   ├── references/
+│   │   │   ├── agent-protocol.md
+│   │   │   ├── package-meta.md
+│   │   │   ├── readme.md
+│   │   │   └── server-json.md
+│   │   └── SKILL.md
+│   ├── release-and-publish/
+│   │   └── SKILL.md
+│   ├── release-pr-review/
+│   │   └── SKILL.md
+│   ├── report-issue-framework/
+│   │   └── SKILL.md
+│   ├── report-issue-local/
+│   │   └── SKILL.md
+│   ├── security-pass/
+│   │   └── SKILL.md
+│   ├── setup/
+│   │   └── SKILL.md
+│   ├── techniques/
+│   │   ├── references/
+│   │   │   └── outline-on-overflow.md
+│   │   └── SKILL.md
+│   └── tool-defs-analysis/
+│       └── SKILL.md
+├── scripts/
+│   ├── build-changelog.ts
+│   ├── build.ts
+│   ├── check-dependency-specifiers.ts
+│   ├── check-docs-sync.ts
+│   ├── check-framework-antipatterns.ts
+│   ├── check-skill-versions.ts
+│   ├── check-skills-sync.ts
+│   ├── clean-mcpb.ts
+│   ├── clean.ts
+│   ├── devcheck.ts
+│   ├── install-otel.ts
+│   ├── lint-mcp.ts
+│   ├── lint-packaging.ts
+│   ├── list-skills.ts
+│   ├── prune-musl-packages.ts
+│   ├── release-github.ts
+│   └── tree.ts
+├── src/
+│   ├── mcp-server/
+│   │   ├── prompts/
+│   │   │   └── definitions/
+│   │   ├── resources/
+│   │   │   └── definitions/
+│   │   └── tools/
+│   │       ├── definitions/
+│   │       │   ├── get-bill.tool.ts
+│   │       │   ├── get-member.tool.ts
+│   │       │   ├── get-vote.tool.ts
+│   │       │   ├── list-reference.tool.ts
+│   │       │   ├── search-bills.tool.ts
+│   │       │   ├── search-expenses.tool.ts
+│   │       │   ├── search-members.tool.ts
+│   │       │   ├── search-speeches.tool.ts
+│   │       │   └── search-votes.tool.ts
+│   │       └── shared/
+│   │           ├── page.ts
+│   │           └── source-credit.ts
+│   ├── services/
+│   │   ├── bills/
+│   │   │   ├── bill-record.ts
+│   │   │   ├── bill-stage.ts
+│   │   │   ├── get-bill.ts
+│   │   │   ├── resolve-bill.ts
+│   │   │   └── search-bills.ts
+│   │   ├── expenses/
+│   │   │   ├── camara-expenses.ts
+│   │   │   ├── ceaps.ts
+│   │   │   ├── expense-row.ts
+│   │   │   └── quota-ledger.ts
+│   │   ├── members/
+│   │   │   ├── member-detail.ts
+│   │   │   └── member-search.ts
+│   │   ├── reference/
+│   │   │   ├── reference-service.ts
+│   │   │   └── vote-positions.ts
+│   │   ├── shared/
+│   │   │   ├── camara-pages.ts
+│   │   │   ├── parliament-wire.ts
+│   │   │   ├── projection-cache.ts
+│   │   │   ├── request-queue.ts
+│   │   │   └── roster-page.ts
+│   │   ├── speeches/
+│   │   │   ├── search-speeches.ts
+│   │   │   └── speech-list.ts
+│   │   ├── votes/
+│   │   │   ├── camara-vote-search.ts
+│   │   │   ├── search-votes.ts
+│   │   │   ├── vote-detail.ts
+│   │   │   ├── vote-records.ts
+│   │   │   └── vote-row.ts
+│   │   └── parliament-client.ts
+│   └── index.ts
+├── tests/
+│   ├── bills/
+│   │   └── bill-contract.test.ts
+│   ├── expenses/
+│   │   ├── failure-logging.test.ts
+│   │   └── search-expenses.test.ts
+│   ├── fuzz/
+│   ├── integration/
+│   ├── members/
+│   │   ├── contract-fixtures.ts
+│   │   ├── member-contract.test.ts
+│   │   └── reference-contract.test.ts
+│   ├── prompts/
+│   ├── resources/
+│   ├── services/
+│   │   ├── camara-pages.test.ts
+│   │   ├── page-format.test.ts
+│   │   ├── parliament-redirects.test.ts
+│   │   ├── parliament-requests.test.ts
+│   │   └── tool-wire.ts
+│   ├── smoke/
+│   ├── speeches/
+│   │   └── search-speeches.test.ts
+│   ├── tools/
+│   └── votes/
+│       ├── vote-detail.test.ts
+│       └── vote-search.test.ts
+├── .dockerignore
+├── .env.example
+├── .gitattributes
+├── .gitignore
+├── .mcpbignore
+├── AGENTS.md
+├── biome.json
+├── bun.lock
+├── bunfig.toml
+├── CLAUDE.md
+├── devcheck.config.json
+├── Dockerfile
+├── LICENSE
+├── manifest.json
+├── mcp.json
+├── package.json
+├── plugin.json
+├── README.md
+├── server.json
+├── tsconfig.build.json
+├── tsconfig.json
+└── vitest.config.ts
+```
+
+_Note: This tree excludes files and directories matched by .gitignore and default patterns._

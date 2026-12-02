@@ -1,4 +1,4 @@
-/** Page complete roster and reference lists with explicit partial coverage. */
+/** Page parliamentary rosters and reference lists with explicit partial coverage. */
 import type { Context } from '@cyanheads/mcp-ts-core';
 import type { Chamber, Coverage, Page } from '../../mcp-server/tools/shared/page.js';
 import { isTransient } from '../parliament-client.js';

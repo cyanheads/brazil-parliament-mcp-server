@@ -5,8 +5,8 @@
 import type { Context } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
 import { clampLimit, type Page } from '../../mcp-server/tools/shared/page.js';
-import { brasiliaDay, fold } from '../members/member-wire.js';
 import { isNotFound, isTransient, senadoGet, startOperation } from '../parliament-client.js';
+import { brasiliaDay, fold } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { type Speech, type SpeechRow, speechList } from './speech-list.js';
 

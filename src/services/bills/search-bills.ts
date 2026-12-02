@@ -12,13 +12,16 @@ import {
 } from '../../mcp-server/tools/shared/page.js';
 import { isTransient, startOperation } from '../parliament-client.js';
 import { camaraPage, camaraPages } from '../shared/camara-pages.js';
+import { plusMonths } from '../shared/parliament-wire.js';
 import {
   type BillRow,
   camaraBill,
   camaraListRow,
   compareBillIds,
   decode,
-  positiveId,
+  parseBillIdentifier,
+  parseBillNumber,
+  parseBillType,
 } from './bill-record.js';
 import { senateBillRows } from './resolve-bill.js';
 
@@ -53,15 +56,6 @@ function dateValue(value: string): Date {
     );
   }
   return date;
-}
-
-function withinMonths(start: Date, end: Date, months: number): boolean {
-  const day = start.getUTCDate();
-  const bound = new Date(start);
-  bound.setUTCDate(1);
-  bound.setUTCMonth(bound.getUTCMonth() + months + 1, 0);
-  bound.setUTCDate(Math.min(day, bound.getUTCDate()));
-  return end <= bound;
 }
 
 function camaraRow(value: unknown): BillRow {
@@ -120,9 +114,12 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const chamber = input.chamber ?? 'both';
   const offset = input.offset ?? 0;
   const { limit, notice } = clampLimit(input.limit, 25, 100);
-  const type = input.type?.trim().toUpperCase() || undefined;
+  const typeText = input.type?.trim();
+  const type = typeText ? parseBillType(typeText) : undefined;
   const numberText = input.number?.trim();
-  const number = positiveId(numberText);
+  const billNumber = numberText ? parseBillNumber(numberText) : undefined;
+  const number = billNumber?.number;
+  const reissue = billNumber?.reissue;
   const keywords = input.keywords?.trim() || undefined;
   const author = input.author?.trim() || undefined;
   const state = input.author_state?.trim().toUpperCase() || undefined;
@@ -131,8 +128,10 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const year = input.year;
   const progress = input.in_progress;
   if (numberText && !number)
-    throw validationError('Use a positive decimal number in brparl_search_bills.');
-  if (type && !/^[\p{L}\p{N}][\p{L}\p{N}-]*$/u.test(type))
+    throw validationError(
+      'Use a positive decimal number or a Senado number with a reissue sequence, such as 2163-41, in brparl_search_bills.',
+    );
+  if (typeText && !type)
     throw validationError('Use a bill type abbreviation in brparl_search_bills.');
   if (
     state &&
@@ -146,13 +145,17 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   }
   if (chamber === 'camara' && progress !== undefined)
     throw validationError('Use chamber=senado or remove in_progress in brparl_search_bills.');
+  if (chamber === 'camara' && reissue)
+    throw validationError(
+      'Use chamber=senado or remove the reissue sequence from number in brparl_search_bills.',
+    );
   if (chamber === 'senado' && state)
     throw validationError('Use chamber=camara or remove author_state in brparl_search_bills.');
-  if (chamber === 'both' && state && progress !== undefined)
+  if (chamber === 'both' && state && (progress !== undefined || reissue))
     throw validationError(
-      'Remove author_state or in_progress so at least one chamber can apply all filters in brparl_search_bills.',
+      'Remove author_state or the Senado-only filters so at least one chamber can apply all filters in brparl_search_bills.',
     );
-  const camaraSupported = chamber !== 'senado' && progress === undefined;
+  const camaraSupported = chamber !== 'senado' && progress === undefined && !reissue;
   const senadoSupported = chamber !== 'camara' && !state;
   if (Boolean(start) !== Boolean(end))
     throw validationError('Pass start_date and end_date together in brparl_search_bills.');
@@ -162,8 +165,8 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     if (first > last)
       throw validationError('Start date must be on or before end date in brparl_search_bills.');
     if (
-      (camaraSupported && !withinMonths(first, last, 3)) ||
-      (senadoSupported && !year && !number && progress !== true && !withinMonths(first, last, 12))
+      (camaraSupported && last > plusMonths(first, 3)) ||
+      (senadoSupported && !year && !number && progress !== true && last > plusMonths(first, 12))
     ) {
       throw validationError(
         'The presentation date range exceeds the chamber limit. Call brparl_search_bills with year and no date bounds, one identifier year per query.',
@@ -228,7 +231,13 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
               },
               signal,
             )
-          ).toSorted((first, second) => compareBillIds(first.id, second.id)),
+          )
+            .filter((row) => {
+              if (!reissue) return true;
+              const identifier = parseBillIdentifier(row.identifier);
+              return identifier?.number === number && identifier?.reissue === reissue;
+            })
+            .toSorted((first, second) => compareBillIds(first.id, second.id)),
         )
       : undefined,
   ]);

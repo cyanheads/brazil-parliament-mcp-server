@@ -33,6 +33,7 @@ import {
 const missGuidance =
   'Call brparl_search_bills with the type, number, and year to find chamber-specific records.';
 const voteGuidance = 'Call brparl_search_votes with bill to find recorded roll calls.';
+const notRequested = { status: 'not_requested', total: null } satisfies SectionCoverage;
 const sectionEnvelope = z.object({
   dados: z.array(z.unknown()),
   links: z.array(z.object({ rel: z.string() })).optional(),
@@ -61,6 +62,7 @@ async function camaraStage(
   ctx: Context,
   record: Extract<BillRecord, { chamber: 'camara' }>,
   page: History,
+  includeRelated: boolean,
   signal: AbortSignal,
 ): Promise<BillStage> {
   const path = `/proposicoes/${record.row.id}`;
@@ -90,15 +92,16 @@ async function camaraStage(
     section('autores', (row) =>
       camaraAuthor(decode(camaraAuthorSchema, row, 'Câmara proposition authors')),
     ),
-    section('relacionadas', (row) =>
-      camaraRelated(decode(camaraListRow, row, 'Câmara related propositions')),
-    ),
+    includeRelated
+      ? section('relacionadas', (row) =>
+          camaraRelated(decode(camaraListRow, row, 'Câmara related propositions')),
+        )
+      : undefined,
     section('tramitacoes', (row) =>
       camaraStep(decode(camaraStepSchema, row, 'Câmara proposition history')),
     ),
   ]);
   const raw = record.detail;
-  const attached = camaraAttachment(raw.uriPropPrincipal);
   const status = raw.statusProposicao;
   const label = status?.apreciacao ?? status?.descricaoTramitacao;
   const latest = steps && sortSteps(steps)[0];
@@ -120,21 +123,27 @@ async function camaraStage(
       ) ||
       undefined,
     authors: authors ?? [],
-    related_bills: related ?? [],
-    attached_bills: attached,
+    ...(includeRelated && {
+      related_bills: related ?? [],
+      attached_bills: camaraAttachment(raw.uriPropPrincipal),
+    }),
     ...historyFields(steps, page),
     section_coverage: {
       authors: published(authors, 'unavailable'),
-      related_bills: published(related, 'unavailable'),
-      attached_bills: { status: 'partial', total: null },
+      related_bills: includeRelated ? published(related, 'unavailable') : notRequested,
+      attached_bills: includeRelated ? { status: 'partial', total: null } : notRequested,
       history: published(steps, 'unavailable'),
     },
   };
 }
 
-function senateStage(record: Extract<BillRecord, { chamber: 'senado' }>, page: History): BillStage {
+function senateStage(
+  record: Extract<BillRecord, { chamber: 'senado' }>,
+  page: History,
+  includeRelated: boolean,
+): BillStage {
   const raw = record.detail;
-  const { authors, related, attached, steps } = senadoSections(raw);
+  const { authors, related, attached, steps } = senadoSections(raw, includeRelated);
   const decision = raw.deliberacao;
   return {
     ...record.row,
@@ -146,13 +155,12 @@ function senateStage(record: Extract<BillRecord, { chamber: 'senado' }>, page: H
       ? { label: decision.tipoDeliberacao, code: decision.siglaTipo, date: decision.data }
       : undefined,
     authors: authors ?? [],
-    related_bills: related ?? [],
-    attached_bills: attached ?? [],
+    ...(includeRelated && { related_bills: related ?? [], attached_bills: attached ?? [] }),
     ...historyFields(steps, page),
     section_coverage: {
       authors: published(authors),
-      related_bills: published(related),
-      attached_bills: published(attached),
+      related_bills: includeRelated ? published(related) : notRequested,
+      attached_bills: includeRelated ? published(attached) : notRequested,
       history: published(steps),
     },
   };
@@ -161,12 +169,17 @@ function senateStage(record: Extract<BillRecord, { chamber: 'senado' }>, page: H
 /** Resolve the bill and return the selected history page for each stage. */
 export async function getBill(
   ctx: Context,
-  input: BillSelector & { history_limit?: number | undefined; history_offset?: number | undefined },
+  input: BillSelector & {
+    history_limit?: number | undefined;
+    history_offset?: number | undefined;
+    include_related?: boolean | undefined;
+  },
 ) {
   const signal = startOperation(ctx);
   const { limit, notice } = clampLimit(input.history_limit, 10, 100);
   const resolved = await resolveBill(ctx, input, signal);
   const page = { history_offset: input.history_offset ?? 0, history_limit: limit };
+  const includeRelated = input.include_related ?? true;
   const camara = resolved.records.camara;
   const senate = resolved.records.senado;
   if (!camara && !senate && resolved.identityFailure !== undefined) throw resolved.identityFailure;
@@ -179,8 +192,11 @@ export async function getBill(
   const initiating_chamber = declaredInitiator ?? objectiveInitiator;
   const first = initiating_chamber ?? input.chamber ?? 'camara';
   const camaraResult =
-    camara?.chamber === 'camara' ? await camaraStage(ctx, camara, page, signal) : undefined;
-  const senateResult = senate?.chamber === 'senado' ? senateStage(senate, page) : undefined;
+    camara?.chamber === 'camara'
+      ? await camaraStage(ctx, camara, page, includeRelated, signal)
+      : undefined;
+  const senateResult =
+    senate?.chamber === 'senado' ? senateStage(senate, page, includeRelated) : undefined;
   const stages = [camaraResult, senateResult].filter(
     (stage): stage is BillStage => stage !== undefined,
   );

@@ -34,7 +34,7 @@ const totalSchema = z.int().nonnegative().nullable();
 /** Search coordinates accepted by every offset-paged tool. */
 export const pageInputs = {
   offset: offsetSchema.default(0).describe('Zero-based result offset.'),
-  limit: limitSchema.optional().describe('Maximum number of results requested.'),
+  limit: limitSchema.optional().describe('Results per page. Defaults to 25 and caps at 100.'),
 };
 
 /** Runtime schema for a page's chamber-specific coverage row. */

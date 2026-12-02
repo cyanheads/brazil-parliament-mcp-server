@@ -11,5 +11,19 @@
   "homepage": "https://github.com/cyanheads/brazil-parliament-mcp-server#readme",
   "repository": "https://github.com/cyanheads/brazil-parliament-mcp-server",
   "license": "Apache-2.0",
-  "keywords": ["mcp", "mcp-server", "model-context-protocol", "brazil", "legislation", "parliament"]
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-tools",
+    "ai-agents",
+    "typescript",
+    "cyanheads",
+    "brazil",
+    "legislation",
+    "parliament",
+    "open-data",
+    "roll-call",
+    "streamable-http"
+  ]
 }

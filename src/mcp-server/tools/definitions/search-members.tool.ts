@@ -5,13 +5,13 @@ import {
   memberScope,
   searchMemberRows,
 } from '../../../services/members/member-search.js';
-import { camaraBase, senadoBase } from '../../../services/members/member-wire.js';
+import { startOperation } from '../../../services/parliament-client.js';
+import { camaraBase, senadoBase } from '../../../services/shared/parliament-wire.js';
 import {
   chamberSelections,
   rosterPage,
   selectedChambers,
-} from '../../../services/members/roster-page.js';
-import { startOperation } from '../../../services/parliament-client.js';
+} from '../../../services/shared/roster-page.js';
 import { clampLimit, formatResult, pageInputs, pageSchema } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
@@ -39,7 +39,7 @@ export const searchMembersTool = tool('brparl_search_members', {
     party: optionalFilter.transform((value) => value?.toUpperCase()).describe('Party abbreviation'),
     state: optionalFilter
       .transform((value) => value?.toUpperCase())
-      .describe('Two-letter Brazilian federative unit abbreviation'),
+      .describe('Brazilian state or Federal District abbreviation, such as SP or DF.'),
     sex: z.enum(['M', 'F']).optional().describe('Published sex code'),
     legislature: z
       .int()

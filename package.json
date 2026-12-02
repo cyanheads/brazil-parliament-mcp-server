@@ -48,9 +48,16 @@
     "mcp",
     "mcp-server",
     "model-context-protocol",
+    "ai-tools",
+    "ai-agents",
+    "typescript",
+    "cyanheads",
     "brazil",
     "legislation",
-    "parliament"
+    "parliament",
+    "open-data",
+    "roll-call",
+    "streamable-http"
   ],
   "author": "Casey Hand <casey@caseyjhand.com> (https://caseyjhand.com)",
   "repository": {

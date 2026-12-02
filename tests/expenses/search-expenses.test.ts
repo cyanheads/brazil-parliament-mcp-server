@@ -109,6 +109,33 @@ it('aggregates all filtered pages in exact cents before applying the requested c
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
+it('refreshes the entire result when a later receipt page requires revalidation', async () => {
+  const memberId = '9017';
+  let lastAmount = 0.21;
+  fetchMock.mockImplementation(async (url) => {
+    const first = url.searchParams.get('pagina') === '1';
+    const next = `/api/v2/deputados/${memberId}/despesas?pagina=2&itens=100`;
+    return Response.json(
+      first
+        ? {
+            dados: Array.from({ length: 100 }, () => receipt),
+            links: [{ rel: 'next', href: next }],
+          }
+        : { dados: [{ ...receipt, valorLiquido: lastAmount }] },
+      { headers: { 'x-total-count': '101', 'cache-control': first ? 'max-age=300' : 'no-cache' } },
+    );
+  });
+  const input = { ...member, member_id: memberId, offset: 100 };
+  const initial = success(await runToolContract(searchExpensesTool, input));
+  expect(initial.data).toMatchObject({ total: 101, items: [{ amount: '0.21' }] });
+  expect(initial.text).toContain('"0.21"');
+  lastAmount = 0.22;
+  const refreshed = success(await runToolContract(searchExpensesTool, input));
+  expect(refreshed.data).toMatchObject({ total: 101, items: [{ amount: '0.22' }] });
+  expect(refreshed.text).toContain('"0.22"');
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});
+
 it('normalizes a CPF filter, bypasses the shared read, and masks the identifier on both surfaces', async () => {
   const input = { ...member, member_id: '9002', supplier_id: '990.000.000-01' };
   for (let amount = 1; amount <= 2; amount++) {

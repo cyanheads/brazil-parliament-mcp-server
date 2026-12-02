@@ -2,6 +2,7 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import { camaraGet, type ParliamentQuery, startOperation } from '../parliament-client.js';
+import { projectionFreshness } from './projection-cache.js';
 
 const envelopeSchema = z.object({
   dados: z.array(z.unknown()),
@@ -113,8 +114,16 @@ export async function camaraPages<T>(
   const items: T[] = [];
   const append = (page: typeof current) => {
     items.push(...page.items);
-    if (/\bno-store\b/i.test(page.headers.get('cache-control') ?? ''))
-      headers.set('cache-control', 'no-store');
+    const existing = projectionFreshness(headers);
+    const incoming = projectionFreshness(page.headers);
+    const directive =
+      existing === 'no-store' || incoming === 'no-store'
+        ? 'no-store'
+        : existing === 'no-cache' || incoming === 'no-cache'
+          ? 'no-cache'
+          : `max-age=${Math.min(existing, incoming)}`;
+    headers.set('cache-control', directive);
+    headers.delete('age');
   };
 
   append(current);

@@ -1,10 +1,5 @@
 /** brparl_list_reference definition and public input contract. */
 import { tool, z } from '@cyanheads/mcp-ts-core';
-import {
-  chamberSelections,
-  rosterPage,
-  selectedChambers,
-} from '../../../services/members/roster-page.js';
 import { startOperation } from '../../../services/parliament-client.js';
 import {
   getReferenceRows,
@@ -12,6 +7,11 @@ import {
   referenceSource,
   referenceTopics,
 } from '../../../services/reference/reference-service.js';
+import {
+  chamberSelections,
+  rosterPage,
+  selectedChambers,
+} from '../../../services/shared/roster-page.js';
 import { clampLimit, formatResult, pageInputs, pageSchema } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 

@@ -48,7 +48,9 @@ export const searchVotesTool = tool('brparl_search_votes', {
     senator_id: z
       .string()
       .optional()
-      .describe('Positive Senado member ID. Requires a published record of participation.'),
+      .describe(
+        'Positive Senado member ID from brparl_search_members. Matches published participation.',
+      ),
     ...pageInputs,
   }),
   output: pageSchema(voteRowSchema).omit({ notice: true }).strict(),

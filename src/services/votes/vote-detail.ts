@@ -3,7 +3,6 @@ import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
 import { type Chamber, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { upstreamId, upstreamText } from '../bills/bill-record.js';
-import { fold } from '../members/member-wire.js';
 import {
   camaraGet,
   isNotFound,
@@ -12,6 +11,7 @@ import {
   startOperation,
 } from '../parliament-client.js';
 import { type VotePosition, votePositions } from '../reference/vote-positions.js';
+import { fold } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
   camaraVoteBill,

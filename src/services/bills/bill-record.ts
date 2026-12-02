@@ -11,7 +11,11 @@ export const billRowSchema = z
     id: z.string().describe('Chamber-specific proposition or process ID.'),
     identifier: z
       .string()
-      .describe('Published bill identifier, including a stage suffix when present.'),
+      .describe('Canonical bill identifier accepted by brparl_get_bill and brparl_search_votes.'),
+    published_identifier: z
+      .string()
+      .optional()
+      .describe('Verbatim Senado identifier when it differs from the canonical identifier.'),
     type: z.string().describe('Legislative document type abbreviation.'),
     summary: z.string().optional().describe('Original ementa in Portuguese.'),
     presented_on: z.string().optional().describe('Published presentation date or timestamp.'),
@@ -42,7 +46,16 @@ export const billRowSchema = z
   .describe('A legislative record published by Câmara or Senado.');
 
 export type BillRow = z.infer<typeof billRowSchema>;
-export type BillIdentifier = { type: string; number: string; year: number; canonical: string };
+type BillNumber = { number: string; reissue?: string };
+export type BillIdentifier = BillNumber & { type: string; year: number; canonical: string };
+
+const billTypePattern = /^[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}][\p{L}\p{N}-]*)*$/u;
+
+/** Normalize a published document type sigla, including dotted codes. */
+export function parseBillType(value: string): string | undefined {
+  const type = value.trim().toUpperCase();
+  return billTypePattern.test(type) ? type : undefined;
+}
 
 /** Convert a positive source ID or bill number without losing precision. */
 export function positiveId(value: unknown): string | undefined {
@@ -51,18 +64,30 @@ export function positiveId(value: unknown): string | undefined {
   return text.trim().replace(/^0+/, '');
 }
 
+/** Parse the base number and optional reissue sequence independently. */
+export function parseBillNumber(value: string): BillNumber | undefined {
+  const match = /^([0-9]+)(?:\s*-\s*([0-9]+))?$/.exec(value.trim());
+  const number = positiveId(match?.[1]);
+  const reissue = positiveId(match?.[2]);
+  if (!number || (match?.[2] !== undefined && !reissue)) return;
+  return { number, ...(reissue && { reissue }) };
+}
+
 /** Parse caller identifiers or a source identifier with a published stage suffix. */
 export function parseBillIdentifier(value: string, source = false): BillIdentifier | undefined {
-  const match = /^([\p{L}\p{N}][\p{L}\p{N}-]*)\s+([0-9]+)\s*\/\s*([0-9]{4})(.*)$/iu.exec(
-    value.trim(),
-  );
+  const match = /^(\S+)\s+([0-9]+(?:\s*-\s*[0-9]+)?)\s*\/\s*([0-9]{4})(.*)$/u.exec(value.trim());
   if (!match || (!source && match[4]) || (source && match[4] && !/^\s+(?:\(|-)/.test(match[4])))
     return;
-  const type = match[1]?.toUpperCase();
-  const number = positiveId(match[2]);
+  const type = parseBillType(match[1] ?? '');
+  const number = parseBillNumber(match[2] ?? '');
   const year = Number(match[3]);
   if (!type || !number || year < 1000) return;
-  return { type, number, year, canonical: `${type} ${number}/${year}` };
+  return {
+    ...number,
+    type,
+    year,
+    canonical: `${type} ${number.number}${number.reissue ? `-${number.reissue}` : ''}/${year}`,
+  };
 }
 
 export const upstreamText = z
@@ -147,10 +172,24 @@ export const senadoListRow = z.object({
   ]),
 });
 
-/** Project a Senado process without discarding the published stage suffix. */
-export function senadoBill(raw: z.infer<typeof senadoListRow>): BillRow {
-  const tuple = raw.identificacao && parseBillIdentifier(raw.identificacao, true);
-  if (!raw.id || !tuple || !raw.identificacao)
+/** Project a Senado process using a detail tuple or the canonical part of its published label. */
+export function senadoBill(
+  raw: z.infer<typeof senadoListRow>,
+  detailTuple?: BillIdentifier,
+): BillRow {
+  const published = raw.identificacao ? parseBillIdentifier(raw.identificacao, true) : undefined;
+  if (
+    published?.reissue &&
+    detailTuple &&
+    (published.type !== detailTuple.type ||
+      published.number !== detailTuple.number ||
+      published.year !== detailTuple.year ||
+      (detailTuple.reissue && published.reissue !== detailTuple.reissue))
+  ) {
+    throw serviceUnavailable('Senado returned conflicting bill and reissue identifiers.');
+  }
+  const tuple = published?.reissue ? published : (detailTuple ?? published);
+  if (!raw.id || !tuple)
     throw serviceUnavailable('Senado returned a process without a usable bill identifier.');
   const norm = raw.normaGerada;
   const generated =
@@ -171,7 +210,8 @@ export function senadoBill(raw: z.infer<typeof senadoListRow>): BillRow {
   return {
     chamber: 'senado',
     id: raw.id,
-    identifier: raw.identificacao,
+    identifier: tuple.canonical,
+    published_identifier: raw.identificacao !== tuple.canonical ? raw.identificacao : undefined,
     type: tuple.type,
     summary: raw.ementa,
     presented_on: raw.dataApresentacao,

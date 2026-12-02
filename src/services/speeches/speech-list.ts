@@ -3,6 +3,8 @@
  * @module services/speeches/speech-list
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
+import { senadoGet } from '../parliament-client.js';
+import { camaraPage } from '../shared/camara-pages.js';
 import {
   camaraBase,
   compareCode,
@@ -12,9 +14,7 @@ import {
   optionalText,
   senadoBase,
   wrapped,
-} from '../members/member-wire.js';
-import { senadoGet } from '../parliament-client.js';
-import { camaraPage } from '../shared/camara-pages.js';
+} from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 
 const sessionSchema = z.object({

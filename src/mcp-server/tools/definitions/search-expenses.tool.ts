@@ -9,6 +9,7 @@ import { senateTotals, senateYear } from '../../../services/expenses/ceaps.js';
 import { expenseRow } from '../../../services/expenses/expense-row.js';
 import { quotaLedger } from '../../../services/expenses/quota-ledger.js';
 import { isNotFound, isTransient, startOperation } from '../../../services/parliament-client.js';
+import { brasiliaDay } from '../../../services/shared/parliament-wire.js';
 import { clampLimit, formatResult, pageInputs, pageSchema } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
@@ -114,7 +115,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
   async handler(input, ctx) {
     const signal = startOperation(ctx);
     const { limit, notice: clampNotice } = clampLimit(input.limit, 25, 100);
-    const offset = input.offset ?? 0;
+    const offset = input.offset;
     const member = input.member_id.replace(/^0+/, '');
     const notices: string[] = clampNotice ? [clampNotice] : [];
     const sources: string[] = [];
@@ -131,13 +132,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     } else {
       if (input.month !== undefined || input.supplier_id !== undefined)
         throw ctx.fail('senado_filter_unsupported');
-      const year =
-        input.year ??
-        Number(
-          new Intl.DateTimeFormat('en', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(
-            new Date(),
-          ),
-        );
+      const year = input.year ?? Number(brasiliaDay().slice(0, 4));
       scope.year = year;
       sources.push(
         `https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps/${year}`,

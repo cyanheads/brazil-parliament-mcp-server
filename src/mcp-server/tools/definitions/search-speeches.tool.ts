@@ -24,7 +24,7 @@ export const searchSpeechesTool = tool('brparl_search_speeches', {
         .transform((v) => v.replace(/^0+/, '')),
     ).describe('Member ID from brparl_search_members. Required for Câmara.'),
     start_date: optionalString(z.iso.date()).describe(
-      'Inclusive YYYY-MM-DD start. Member windows may span one year, plenary windows one month.',
+      'Inclusive YYYY-MM-DD start. Member windows may span one year and default to the past seven days in Câmara or 30 days in Senado. Senate-wide plenary searches require both dates within one month.',
     ),
     end_date: optionalString(z.iso.date()).describe(
       'Inclusive YYYY-MM-DD end. Provide both dates for an explicit window.',
@@ -41,7 +41,7 @@ export const searchSpeechesTool = tool('brparl_search_speeches', {
       .int()
       .positive()
       .optional()
-      .describe('Number of speeches to return, default 10, maximum 50.'),
+      .describe('Speeches per page. Defaults to 10 and caps at 50.'),
   }),
   output: pageSchema(speechRow).omit({ notice: true }),
   enrichment: {

@@ -5,7 +5,6 @@ import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import { senadoGet } from '../parliament-client.js';
 import { currentLegislature } from '../reference/reference-service.js';
 import { camaraPage } from '../shared/camara-pages.js';
-import { cachedProjection } from '../shared/projection-cache.js';
 import {
   brasiliaDay,
   camaraBase,
@@ -19,8 +18,9 @@ import {
   senadoBase,
   text,
   wrapped,
-} from './member-wire.js';
-import type { RosterSlice } from './roster-page.js';
+} from '../shared/parliament-wire.js';
+import { cachedProjection } from '../shared/projection-cache.js';
+import type { RosterSlice } from '../shared/roster-page.js';
 
 export const memberRowSchema = z
   .strictObject({

@@ -15,6 +15,7 @@ import {
 import { compareBillIds, parseBillIdentifier, positiveId } from '../bills/bill-record.js';
 import { resolveBill } from '../bills/resolve-bill.js';
 import { isTransient, startOperation } from '../parliament-client.js';
+import { brasiliaDay, plusMonths } from '../shared/parliament-wire.js';
 import { camaraBillVotes, camaraDateVotes } from './camara-vote-search.js';
 import { senateVotes } from './vote-records.js';
 import { type VoteRow, voteSources } from './vote-row.js';
@@ -46,14 +47,6 @@ function dateValue(value: string) {
 
 function iso(day: Date) {
   return day.toISOString().slice(0, 10);
-}
-
-function plusMonths(day: Date, months: number) {
-  const result = new Date(day);
-  result.setUTCDate(1);
-  result.setUTCMonth(result.getUTCMonth() + months + 1, 0);
-  result.setUTCDate(Math.min(day.getUTCDate(), result.getUTCDate()));
-  return result;
 }
 
 function within(date: string, first?: string, last?: string) {
@@ -101,14 +94,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
     }
   }
 
-  const today = dateValue(
-    new Intl.DateTimeFormat('sv-SE', {
-      timeZone: 'America/Sao_Paulo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(),
-  );
+  const today = dateValue(brasiliaDay());
   const monthStart = new Date(today);
   monthStart.setUTCDate(monthStart.getUTCDate() - 29);
   const camaraStart = start ?? (bill ? undefined : iso(monthStart));

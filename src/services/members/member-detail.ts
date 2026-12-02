@@ -4,16 +4,9 @@ import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/erro
 import { type Chamber, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { camaraGet, isNotFound, isTransient, senadoGet } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
-import { cachedProjection } from '../shared/projection-cache.js';
-import {
-  deputyListRow,
-  institutionalEmail,
-  senateMandate,
-  senateRoster,
-  senatorIdentification,
-} from './member-search.js';
 import {
   camaraBase,
+  collection,
   decode,
   id,
   object,
@@ -23,7 +16,15 @@ import {
   senadoBase,
   text,
   wrapped,
-} from './member-wire.js';
+} from '../shared/parliament-wire.js';
+import { cachedProjection } from '../shared/projection-cache.js';
+import {
+  deputyListRow,
+  institutionalEmail,
+  senateMandate,
+  senateRoster,
+  senatorIdentification,
+} from './member-search.js';
 
 const description = (label: string) => text.optional().describe(label);
 const from = description('Published start date or year');
@@ -271,17 +272,19 @@ const leaveRows = senateSection(
 const mandateRows = senateSection('MandatoParlamentar', 'Mandatos', 'Mandato', senateMandate);
 const academicCourse = object({
   NomeCurso: optionalText,
-  DescricaoCurso: optionalText,
-  Nome: optionalText,
-  NivelCurso: optionalText,
-  GrauCurso: optionalText,
-  NomeInstituicao: optionalText,
+  GrauInstrucao: optionalText,
+  Estabelecimento: optionalText,
 });
-const academicRows = z.union([
-  senateSection('HistoricoAcademicoParlamentar', 'Cursos', 'Curso', academicCourse),
-  senateSection('HistoricoAcademicoParlamentar', 'HistoricoAcademico', 'Curso', academicCourse),
-  senateSection('HistoricoAcademico', 'Cursos', 'Curso', academicCourse),
-]);
+const academicRows = object({
+  HistoricoAcademicoParlamentar: object({
+    Parlamentar: object({
+      HistoricoAcademico: object({ Curso: collection(academicCourse) }).nullable(),
+    }),
+  }),
+}).transform(
+  ({ HistoricoAcademicoParlamentar }) =>
+    HistoricoAcademicoParlamentar.Parlamentar.HistoricoAcademico?.Curso ?? [],
+);
 
 function cachedRead<T extends z.ZodType>(
   ctx: Context,
@@ -628,11 +631,9 @@ export async function getMember(
       profile.education = [
         ...new Set(
           academic.value.flatMap((course) =>
-            [
-              course.NomeCurso ?? course.DescricaoCurso ?? course.Nome,
-              course.NivelCurso ?? course.GrauCurso,
-              course.NomeInstituicao,
-            ].filter((value): value is string => value !== undefined),
+            [course.NomeCurso, course.GrauInstrucao, course.Estabelecimento].filter(
+              (value): value is string => value !== undefined,
+            ),
           ),
         ),
       ];

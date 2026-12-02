@@ -69,7 +69,10 @@ export function senateBillRows(
     signal,
     async (loadSignal) => {
       const { data, headers } = await senadoGet(ctx, '/processo', query, { signal: loadSignal });
-      return { data: decode(senadoList, data, 'Senado /processo').map(senadoBill), headers };
+      return {
+        data: decode(senadoList, data, 'Senado /processo').map((row) => senadoBill(row)),
+        headers,
+      };
     },
   ).catch((error: unknown) => {
     throw billReadError(ctx, error);
@@ -149,13 +152,26 @@ async function exactRows(
           )
         ).items
       : await senateBillRows(ctx, { sigla: type, numero: number, ano: year }, signal);
-  return [
+  const exact = [
+    ...new Map(
+      rows.filter((row) => row.identifier === tuple.canonical).map((row) => [row.id, row]),
+    ).values(),
+  ];
+  if (exact.length || chamber === 'camara' || tuple.reissue) return exact;
+  const reissues = [
     ...new Map(
       rows
-        .filter((row) => parseBillIdentifier(row.identifier, true)?.canonical === tuple.canonical)
+        .filter((row) => {
+          const item = parseBillIdentifier(row.identifier);
+          return (
+            item?.reissue && item.type === type && item.number === number && item.year === year
+          );
+        })
         .map((row) => [row.id, row]),
     ).values(),
   ];
+  if (reissues.length > 1) ambiguous(reissues);
+  return exact;
 }
 
 type Attempt<T> = { value: T; error?: never } | { value?: never; error: unknown };
@@ -241,7 +257,7 @@ export async function resolveBill(
       const record = result.value;
       record.match.identifier = record.row.identifier;
       records[explicit] = record;
-      tuple = parseBillIdentifier(record.row.identifier, true);
+      tuple = parseBillIdentifier(record.row.identifier);
     } else if ('error' in result) failures.set(explicit, result.error);
   }
 
@@ -281,9 +297,7 @@ export async function resolveBill(
             );
             return;
           }
-          if (
-            parseBillIdentifier(result.value.row.identifier, true)?.canonical !== exact.canonical
-          ) {
+          if (result.value.row.identifier !== exact.canonical) {
             failures.set(
               'senado',
               serviceUnavailable(
@@ -363,11 +377,7 @@ export async function resolveBill(
         const result = await attempt(ctx, () =>
           detail(ctx, 'camara', candidate.row.id, candidate.match, signal),
         );
-        if (
-          result.value &&
-          parseBillIdentifier(result.value.row.identifier, true)?.canonical ===
-            candidate.match.identifier
-        ) {
+        if (result.value && result.value.row.identifier === candidate.match.identifier) {
           records.camara = result.value;
         } else
           failures.set(

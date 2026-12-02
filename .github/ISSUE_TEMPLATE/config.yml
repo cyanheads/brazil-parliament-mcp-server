@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
+    url: https://github.com/cyanheads/brazil-parliament-mcp-server/security/advisories/new
+    about: Submit a private report to the maintainers.
+  - name: Security reporting by email
     url: https://github.com/cyanheads/brazil-parliament-mcp-server/security/policy
-    about: Follow the security policy to report a vulnerability privately.
+    about: Find the security contact address in the security policy.

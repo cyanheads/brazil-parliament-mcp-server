@@ -123,6 +123,11 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
 const toolDeadlines = new WeakMap<Context, AbortSignal>();
 const retryStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+const senadoFileAliases = new Map([
+  ['/senador/partidos', 'ListaPartidos.json'],
+  ['/comissao/lista/colegiados', 'ListaColegiados.json'],
+  ['/plenario/lista/legislaturas', 'ListaLegislatura.json'],
+]);
 
 /** Starts the deadline shared by every request in this tool invocation. */
 export function startOperation(ctx: Context, timeoutMs = 55_000): AbortSignal {
@@ -175,23 +180,21 @@ async function fetchResponse(
   signal: AbortSignal,
   accept: string,
   cache: GetOptions['cache'],
+  officialAlias: string | undefined,
 ) {
-  const origin = url.origin;
-  for (let redirects = 0; ; redirects++) {
-    const response = await fetch(url, {
-      signal,
-      redirect: 'manual',
-      headers: { accept },
-      ...(cache === 'bypass' && { cache: 'no-store' }),
-    });
-    if (!redirectStatuses.has(response.status)) return response;
-    const location = response.headers.get('location');
-    const next = location === null ? null : URL.parse(location, url);
-    await response.body?.cancel();
-    if (redirects >= 4 || !next || next.origin !== origin || next.username || next.password)
-      return response;
-    url = next;
-  }
+  const init: RequestInit = {
+    signal,
+    redirect: 'manual',
+    headers: { accept },
+    ...(cache === 'bypass' && { cache: 'no-store' }),
+  };
+  const response = await fetch(url, init);
+  if (!officialAlias || !redirectStatuses.has(response.status)) return response;
+  const location = response.headers.get('location');
+  const next = location === null ? null : URL.parse(location, url);
+  if (next?.href !== officialAlias) return response;
+  await response.body?.cancel();
+  return fetch(next, init);
 }
 
 async function get(
@@ -225,6 +228,8 @@ async function get(
     url.searchParams.set(key, String(value));
   }
 
+  const alias = source === 'senado' && !url.search ? senadoFileAliases.get(path) : undefined;
+  const officialAlias = alias ? `${provider.base}/dados/${alias}` : undefined;
   const signal = options?.signal ?? toolDeadlines.get(ctx) ?? startOperation(ctx);
   const text = options?.accept === 'text';
   const accept = text ? 'text/plain' : 'application/json';
@@ -248,7 +253,7 @@ async function get(
         let response: Response;
         let body: string;
         try {
-          response = await fetchResponse(url, bounded, accept, options?.cache);
+          response = await fetchResponse(url, bounded, accept, options?.cache, officialAlias);
           if (response.ok) body = await response.text();
           else {
             const { status } = response;

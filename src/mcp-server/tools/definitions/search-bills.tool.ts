@@ -20,7 +20,12 @@ export const searchBillsTool = tool('brparl_search_bills', {
       .default('both')
       .describe('Select Câmara, Senado, or both chambers.'),
     type: z.string().optional().describe('Bill type abbreviation such as PL, PEC, or PLP.'),
-    number: z.string().optional().describe('Positive decimal bill number as a string.'),
+    number: z
+      .string()
+      .optional()
+      .describe(
+        'Positive decimal bill number as a string, with an optional Senado reissue sequence such as 2163-41.',
+      ),
     year: z
       .int()
       .min(1000)

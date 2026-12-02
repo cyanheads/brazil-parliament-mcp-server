@@ -15,7 +15,7 @@ const chamber = z.enum(['camara', 'senado']);
 export const getBillTool = tool('brparl_get_bill', {
   title: 'Get Brazilian Bill',
   description:
-    'Read recorded steps, authors, deliberation and disposition of a Brazilian bill across identifiable chamber stages. Pass identifier alone or a chamber and ID from brparl_search_bills. For recorded roll calls, call brparl_search_votes with the bill identifier.',
+    'Read recorded steps, authors, deliberation and disposition of a Brazilian bill across identifiable chamber stages. Pass identifier alone or a chamber and ID from brparl_search_bills. Set include_related to false to omit relationship lists while paging through history. For recorded roll calls, call brparl_search_votes with the bill identifier.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.strictObject({
     chamber: chamber.optional().describe('Chamber for a chamber-specific bill ID.'),
@@ -27,6 +27,10 @@ export const getBillTool = tool('brparl_get_bill', {
       .string()
       .optional()
       .describe('Bill type, number, and year, such as PL 2338/2023.'),
+    include_related: z
+      .boolean()
+      .default(true)
+      .describe('Include related and attached bill lists for each stage.'),
     history_offset: z
       .int()
       .nonnegative()

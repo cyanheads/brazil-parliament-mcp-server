@@ -22,13 +22,17 @@ function createCache() {
 const general = createCache();
 const ceaps = createCache();
 
-function freshness(headers?: Headers, overrideSeconds?: number) {
+/** Reads the cache veto or remaining upstream freshness for a response. */
+export function projectionFreshness(headers?: Headers): number | 'no-store' | 'no-cache' {
   const control = headers?.get('cache-control') ?? '';
-  if (/(?:^|,)\s*(?:no-store|no-cache)\b/i.test(control)) return 0;
+  if (/(?:^|,)\s*no-store\b/i.test(control)) return 'no-store';
+  if (/(?:^|,)\s*no-cache\b/i.test(control)) return 'no-cache';
   const maxAge = control.match(/(?:^|,)\s*max-age\s*=\s*"?(\d+)/i)?.[1];
   const upstreamSeconds = maxAge === undefined ? 120 : Number(maxAge);
   const ageSeconds = Number(headers?.get('age') ?? 0);
-  return Math.max(0, overrideSeconds ?? upstreamSeconds - ageSeconds);
+  return Number.isSafeInteger(upstreamSeconds) && Number.isSafeInteger(ageSeconds)
+    ? Math.max(0, upstreamSeconds - Math.max(0, ageSeconds))
+    : 0;
 }
 
 function remove(cache: ReturnType<typeof createCache>, key: string) {
@@ -96,7 +100,10 @@ export async function cachedProjection<T>(
     const read = (async () => {
       const { data, headers } = await load(controller.signal);
       controller.signal.throwIfAborted();
-      store(cache, key, data, freshness(headers, options?.ttlSeconds));
+      const freshness = projectionFreshness(headers);
+      if (typeof freshness === 'number') {
+        store(cache, key, data, options?.ttlSeconds ?? freshness);
+      }
       return data;
     })().finally(() => {
       if (cache.flights.get(key)?.controller === controller) cache.flights.delete(key);

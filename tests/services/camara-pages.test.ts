@@ -33,6 +33,23 @@ async function runUntilStarted(started: number[], count: number) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([
+  ['public, max-age=900', '880', 'max-age=20'],
+  ['public, no-cache', '0', 'no-cache'],
+  ['public, no-store', '0', 'no-store'],
+])('combines freshness from every page with Cache-Control %s', async (control, age, expected) => {
+  vi.stubGlobal('fetch', async (url: URL) => {
+    const page = Number(url.searchParams.get('pagina'));
+    const response = pageResponse(page, 501);
+    response.headers.set('cache-control', page === 3 ? control : 'max-age=300');
+    response.headers.set('age', page === 3 ? age : '10');
+    return response;
+  });
+  const result = await camaraPages(createMockContext(), path, {}, (row) => row);
+  expect(result.headers.get('cache-control')).toBe(expected);
+  expect(result.headers.has('age')).toBe(false);
+});
+
 it('parallelizes known pages within the four-request budget and preserves page order', async () => {
   const started: number[] = [];
   const deferred = new Map<number, (response: Response) => void>();

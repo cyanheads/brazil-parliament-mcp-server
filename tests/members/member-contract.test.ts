@@ -177,7 +177,7 @@ it('resolves the member returned by search and projects historic Senado sections
     }),
     route(`${url}/historicoAcademico`, {
       HistoricoAcademicoParlamentar: {
-        Parlamentar: { Cursos: { Curso: { NomeCurso: 'Ciência Fictícia' } } },
+        Parlamentar: { HistoricoAcademico: { Curso: { NomeCurso: 'Ciência Fictícia' } } },
       },
     }),
     route(`${senado}/senador/lista/atual`, {
@@ -243,6 +243,83 @@ it('resolves the member returned by search and projects historic Senado sections
     },
     ['outside_current_exercise', 'Ciência Fictícia', '2042-04-01', 'committees', 'leaves', 'YZ'],
   );
+});
+
+it.each([
+  {
+    label: 'published courses and qualifications',
+    academic: {
+      HistoricoAcademico: {
+        Curso: [
+          {
+            NomeCurso: 'Curso Técnico',
+            GrauInstrucao: 'Ensino médio',
+            Estabelecimento: 'Escola Fictícia',
+          },
+          { NomeCurso: 'Metalurgia', Estabelecimento: 'Instituto Fictício' },
+        ],
+      },
+    },
+    education: [
+      'Curso Técnico',
+      'Ensino médio',
+      'Escola Fictícia',
+      'Metalurgia',
+      'Instituto Fictício',
+    ],
+  },
+  {
+    label: 'explicitly empty courses',
+    academic: { HistoricoAcademico: { Curso: null } },
+    education: [],
+  },
+  {
+    label: 'explicitly null academic history',
+    academic: { HistoricoAcademico: null },
+    education: [],
+  },
+  {
+    label: 'missing course collection',
+    academic: { HistoricoAcademico: {} },
+    education: undefined,
+  },
+  {
+    label: 'unrecognized history wrapper',
+    academic: { Unexpected: { Curso: [] } },
+    education: undefined,
+  },
+])('reports $label without treating changed data as empty', async ({ academic, education }) => {
+  const url = `${senado}/senador/22`;
+  upstream(
+    route(url, { DetalheParlamentar: { Parlamentar: senateMember } }),
+    route(`${url}/mandatos`, { MandatoParlamentar: { Parlamentar: { Mandatos: null } } }),
+    route(`${url}/historicoAcademico`, {
+      HistoricoAcademicoParlamentar: { Parlamentar: academic },
+    }),
+    route(`${senado}/senador/lista/atual`, {
+      ListaParlamentarEmExercicio: { Parlamentares: null },
+    }),
+  );
+  const result = await runToolContract(getMemberTool, { chamber: 'senado', id: '22' });
+  const status = education === undefined ? 'unavailable' : 'ok';
+  const rendered = success(
+    result,
+    {
+      found: true,
+      member: { section_coverage: expect.arrayContaining([{ section: 'education', status }]) },
+    },
+    [
+      'education',
+      status,
+      ...(education === undefined ? ['supplementary sources were unavailable'] : education),
+    ],
+  );
+  if (education === undefined) {
+    expect(result.structuredContent).not.toHaveProperty('member.education');
+  } else {
+    expect(result.structuredContent).toHaveProperty('member.education', education);
+    expect(rendered).not.toContain('supplementary sources were unavailable');
+  }
 });
 
 it('keeps the core member when a requested section becomes unavailable', async () => {

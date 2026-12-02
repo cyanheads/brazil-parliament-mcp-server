@@ -1,5 +1,5 @@
 /** Official Portuguese vote codes shared by vote tooling and reference lists. */
-import { fold } from '../members/member-wire.js';
+import { fold } from '../shared/parliament-wire.js';
 
 export const votePositions = [
   'yes',
