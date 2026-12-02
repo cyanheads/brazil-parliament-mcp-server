@@ -1,6 +1,6 @@
 {
   "name": "@cyanheads/brazil-parliament-mcp-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "mcpName": "io.github.cyanheads/brazil-parliament-mcp-server",
   "description": "Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.",
   "type": "module",
