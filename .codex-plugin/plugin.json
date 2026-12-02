@@ -5,7 +5,7 @@
   "author": {
     "name": "cyanheads",
     "email": "casey@caseyjhand.com",
-    "url": "https://caseyjhand.com"
+    "url": "https://github.com/cyanheads"
   },
   "homepage": "https://github.com/cyanheads/brazil-parliament-mcp-server#readme",
   "repository": "https://github.com/cyanheads/brazil-parliament-mcp-server",
@@ -17,13 +17,19 @@
     "ai-tools",
     "ai-agents",
     "typescript",
+    "bun",
+    "stdio",
+    "streamable-http",
     "cyanheads",
     "brazil",
-    "legislation",
+    "congress",
     "parliament",
-    "open-data",
+    "camara-dos-deputados",
+    "senado-federal",
+    "legislation",
     "roll-call",
-    "streamable-http"
+    "open-data",
+    "dados-abertos"
   ],
   "mcpServers": "./.codex-plugin/mcp.json",
   "interface": {

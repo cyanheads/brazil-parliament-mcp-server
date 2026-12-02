@@ -13,7 +13,26 @@
 
 ## Server scope
 
-The nine read-only tools in `src/index.ts` query Câmara dos Deputados and Senado Federal. See `docs/design.md` for the inputs, chamber-specific coverage, source routes, and expected errors. The server uses keyless upstream APIs and has no custom environment variables.
+The nine read-only tools in `src/index.ts` query Câmara dos Deputados and Senado Federal. See `docs/design.md` for the inputs, chamber-specific coverage, source routes, and expected errors. The upstream APIs are keyless. `skills/brazil-parliament-guide/SKILL.md` documents the law-to-bill-to-vote workflow and is served through MCP.
+
+---
+
+## What's Next?
+
+When the user asks what's next or needs direction, suggest options based on the current project state. Common next steps:
+
+1. **Re-run the `setup` skill** — ensures CLAUDE.md, skills, structure, and metadata are populated and up to date with the current codebase
+2. **Run the `design-mcp-server` skill** — if the tool/resource surface hasn't been mapped yet, work through domain design
+3. **Add tools/resources/prompts** — scaffold new definitions using the `add-tool`, `add-app-tool`, `add-resource`, `add-prompt` skills
+4. **Add services** — scaffold domain service integrations using the `add-service` skill
+5. **Add tests** — scaffold tests for existing definitions using the `add-test` skill
+6. **Field-test definitions** — exercise tools/resources/prompts with real inputs using the `field-test` skill, get a report of issues and pain points
+7. **Run `devcheck`** — lint, format, typecheck, and security audit
+8. **Run the `security-pass` skill** — audit handlers for MCP-specific security gaps: output injection, scope blast radius, input sinks, tenant isolation
+9. **Run the `polish-docs-meta` skill** — finalize README, CHANGELOG, metadata, and agent protocol for shipping
+10. **Run the `maintenance` skill** — investigate changelogs, adopt upstream changes, and sync skills after `bun update --latest`
+
+Tailor suggestions to what's actually missing or stale — don't recite the full list every time.
 
 ---
 
@@ -37,7 +56,7 @@ Use `src/mcp-server/tools/definitions/get-bill.tool.ts` as the pattern. It valid
 
 ### Server identity and session mode
 
-`src/index.ts` sets the bare package name as the served name and title. Keep the server instructions aligned with tool chains and chamber restrictions. HTTP is stateless by default, with `MCP_SESSION_MODE` available as a deployment override.
+`src/index.ts` sets the bare package name as the served name and title; the served description comes from `package.json`. Keep the server instructions aligned with tool chains and chamber restrictions. `sessionMode: 'stateless'` makes HTTP stateless (no tool calls `ctx.requestInput`), with `MCP_SESSION_MODE` as a deployment override; `.env.example`, the `Dockerfile`, and the README env table say the same. `setup()` registers `supplier_id`, `cpf`, `cnpjCpfFornecedor`, and `cpfCnpj` as sensitive fields so logs redact them. `usageReporting.endpoint` sends opt-in usage reports (`MCP_USAGE_REPORTING=true`) to `https://telemetry.cyanheads.com/v1/reports`.
 
 ---
 
@@ -48,11 +67,9 @@ Handlers receive a unified `ctx` object. Key properties:
 | Property | Description |
 |:---------|:------------|
 | `ctx.log` | Request-scoped logger — `.debug()`, `.info()`, `.notice()`, `.warning()`, `.error()`. Auto-correlates requestId, traceId, tenantId. Dual-sink: Pino **and** `notifications/message` to the client, so treat it as client-visible. |
-| `ctx.state` | Tenant-scoped KV — `.get(key)`, `.set(key, value, { ttl? })`, `.delete(key)`, `.getMany(keys)`, `.list(prefix, { cursor, limit })`. Accepts any JSON-serializable value; reads return its JSON form (a `Date` comes back as an ISO string). |
 | `ctx.enrich` | Success-path agent context (empty-result notices, query echo, pagination totals) — `ctx.enrich(...)` or `.notice()` / `.total()` / `.echo()` / `.truncated()`. Reaches `structuredContent` and `content[]`; lands only when the definition declares an `enrichment` block (no-op otherwise). |
 | `ctx.signal` | `AbortSignal` for cancellation. |
 | `ctx.requestId` | Request ID — the one every log record of the call carries and its error envelope returns as `data.requestId`. |
-| `ctx.tenantId` | Tenant ID from JWT; `'default'` for stdio or HTTP with auth off. |
 
 ---
 
@@ -102,10 +119,25 @@ See framework CLAUDE.md and the `api-errors` skill for the full auto-classificat
 
 ## Structure
 
-- `src/index.ts` registers the tools.
-- `src/mcp-server/tools/definitions/` holds the nine MCP contracts. `src/mcp-server/tools/shared/` holds common page schemas, result rendering, and source attribution.
-- `src/services/parliament-client.ts` handles upstream requests. Domain services under `src/services/` validate and normalize bills, votes, members, speeches, expenses, and reference data.
-- `tests/` covers upstream adapters and tool contracts. See `docs/tree.md` for the generated project tree.
+```text
+src/
+  index.ts                              # createApp(): tools, instructions, session mode, log redaction, usage reports
+  mcp-server/tools/
+    definitions/                        # 9 tool definitions (*.tool.ts)
+    shared/                             # Page schema, limit clamping, lossless formatResult(), source attribution
+  services/
+    parliament-client.ts                # GET boundary for the three upstream APIs: route allowlist, queues, retries
+    bills/                              # Bill search, cross-chamber identity, stages and histories
+    votes/                              # Vote search and detail: rolls, tallies, orientations
+    members/                            # Roster search and member profiles
+    speeches/                           # Speech lists and transcripts
+    expenses/                           # CEAP (Câmara) and CEAPS (Senado) receipts and totals
+    reference/                          # Reference vocabularies and the vote-code glossary
+    shared/                             # Câmara paging, roster paging, request queue, projection cache
+tests/                                  # Contract and service tests, grouped by domain
+```
+
+See `docs/tree.md` for the generated project tree.
 
 ---
 
@@ -199,11 +231,14 @@ When you complete a skill's checklist, check the boxes and add a completion time
 | `bun run format` | Auto-fix formatting (safe fixes only) |
 | `bun run format:unsafe` | Also apply Biome's unsafe autofixes — review the diff; they can change behavior |
 | `bun run test` | Run tests (Vitest — use `bun run test`, not `bun test`) |
+| `bun run test:coverage` | Run tests with coverage |
 | `bun run start:stdio` | Production mode (stdio) |
 | `bun run start:http` | Production mode (HTTP) |
 | `bun run changelog:build` | Regenerate `CHANGELOG.md` from `changelog/*.md` |
 | `bun run changelog:check` | Verify `CHANGELOG.md` is in sync (used by devcheck) |
 | `bun run bundle` | Build, pack, and clean a `.mcpb` for one-click Claude Desktop install |
+| `bun run release:github` | Create the GitHub Release from the version's annotated tag — enforces the `v<VERSION>: <subject>` title and attaches the `.mcpb` bundle |
+| `bun run publish-mcp` | Log in to the MCP Registry with the GitHub token from the macOS Keychain and publish `server.json` |
 
 **CI is one file.** `.github/workflows/codeql.yml` (scaffolded) is the only GitHub Actions workflow: CodeQL is GitHub-owned end to end, and the file runs only while the repo's CodeQL *default setup* is turned off. Verification — `devcheck`, tests, the release gates — runs locally; don't add a workflow that re-runs it.
 

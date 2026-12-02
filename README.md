@@ -1,12 +1,13 @@
 <div align="center">
   <h1>@cyanheads/brazil-parliament-mcp-server</h1>
-  <p><b>Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.</b></p>
-  <div>9 Tools</div>
+  <p><b>Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.</b>
+  <div>9 Tools · 1 Skill</div>
+  </p>
 </div>
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-0.1.1-blue.svg?style=flat-square)](https://github.com/cyanheads/brazil-parliament-mcp-server/releases) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/brazil-parliament-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.4.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/brazil-parliament-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/brazil-parliament-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.0.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
+[![Version](https://img.shields.io/badge/Version-0.1.1-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/brazil-parliament-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.4.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/brazil-parliament-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/brazil-parliament-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.0.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
 
 </div>
 
@@ -22,90 +23,120 @@
 
 ## Overview
 
-Follow legislation through Brazil’s Câmara dos Deputados and Senado Federal. Find recorded votes and party orientations, look up members and mandates, read speeches, and inspect receipts paid from parliamentary quotas. Use Portuguese search terms such as `inteligência artificial`. Records retain the published Portuguese wording.
+Legislative records from Brazil’s National Congress, read live from the Câmara dos Deputados and Senado Federal open-data APIs. Follow a bill through both chambers, read recorded votes with party leadership orientations, look up deputies and senators, search speeches and their transcripts, and total a member’s quota receipts (CEAP in the Câmara, CEAPS in the Senado). Searches take Portuguese terms such as `inteligência artificial`, and records keep their published Portuguese wording. Runs as a stdio process or a local Streamable HTTP server.
+
+The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks through a law’s originating bills, chamber stages, and votes. MCP clients can read it at `skill://brazil-parliament-guide/SKILL.md`.
 
 ### Tools
 
 | Tool | Description |
 |:---|:---|
-| `brparl_search_bills` | Find bills by type, number, year, keywords, author, or presentation dates |
-| `brparl_get_bill` | Read a bill’s chamber stages, procedural history, and published disposition |
+| `brparl_search_bills` | Find bills in either chamber by citation, author, subject, presentation date, or the law a Senado process produced |
+| `brparl_get_bill` | Read a bill’s chamber stages, authors, procedural history, and published disposition |
 | `brparl_search_votes` | Find votes by date, bill, legislative body, or participating senator |
-| `brparl_get_vote` | Read one recorded vote, with published member positions, counts, and leadership orientations |
-| `brparl_search_members` | Find deputies and senators on current or historical rosters |
-| `brparl_get_member` | Read one member’s profile, mandates, and selected supplementary records |
-| `brparl_search_speeches` | Find speeches within a date window and request complete published transcripts |
-| `brparl_search_expenses` | Read quota receipts and totals by category and supplier |
-| `brparl_list_reference` | Look up chamber identifiers, coverage notes, and official reference codes |
+| `brparl_get_vote` | Read one vote’s published member positions, tallies, and party or bloc orientations |
+| `brparl_search_members` | Find deputies and senators by name, party, state, sex, or legislature, on current or historical rosters |
+| `brparl_get_member` | Read a deputy’s or senator’s profile, with optional committees, party history, leaves, and career records |
+| `brparl_search_speeches` | Find a member’s speeches, or every Senado plenary speech in a window, with optional full transcripts |
+| `brparl_search_expenses` | Read a member’s CEAP or CEAPS quota receipts, with totals by category and supplier |
+| `brparl_list_reference` | List official codes (bill types, situations, parties, committees, vote codes, and more) and chamber coverage notes |
 
 ## Capability reference
 
 ### `brparl_search_bills` <sub>tool</sub>
 
-- Search both chambers or select `camara` or `senado`. Use `author_state` for Câmara and `in_progress` for Senado. Specify `year` for older bills because upstream defaults narrow some unscoped searches.
-- Search for PL 2338/2023 with `{"type":"PL","number":"2338","year":2023}`. Pass a returned chamber and ID to `brparl_get_bill` to select a particular record.
+- `chamber` (`camara`, `senado`, or `both`, the default) plus `type`, `number`, `year`, Portuguese `keywords`, `author`, and paired `start_date` / `end_date`. With one explicit chamber, pass `author_id` from `brparl_search_members` or `subject` from `brparl_list_reference`. On Senado, `norm_number` and `norm_year` find the processes behind an enacted law such as Lei 14.133/2021. `author_state` applies to Câmara only, `in_progress` and reissue numbers (`2163-41`) to Senado only. Up to 100 per page (default 25), Câmara rows first
+- Without `year`, `number`, `author`, `author_id`, or dates, Câmara searches only bills with activity in the last 30 days; without `year`, `number`, norm filters, or dates, Senado searches only bills in progress. `coverage[].applied_scope` reports the scope each chamber used
+- A presentation-date window spans at most three months on Câmara, and one year on Senado unless `year`, `number`, or `in_progress: true` also scopes the search. Pass a row’s `chamber` and `id` to `brparl_get_bill` for its status
+
+---
 
 ### `brparl_get_bill` <sub>tool</sub>
 
-- Pass an `identifier` or a `chamber` and `id`. Bills can change numbers across chambers. Check `coverage` for the identifiers tried in each chamber and review the published disposition for linked stages.
-- Get a compact history page with `{"identifier":"PL 2338/2023","include_related":false,"history_limit":5}`. This omits related and attached bill lists. `history_offset` applies to every stage, and each stage reports its own `next_history_offset`.
+- Pass a citation such as `PL nº 2.338/2023`, the `camara:<id>` selector returned for a document with no published year, or the row’s `chamber` and `id` together. Returns each chamber stage it can identify, initiating chamber first, with authors, deliberation, generated norm, steps, and `section_coverage`
+- `history_limit` (default 10, cap 100) and `history_offset` page every stage at once; each stage reports its own `next_history_offset`, and `has_more` is `null` when an incomplete history leaves it unknown. `include_related: false` drops the related and attached bill lists
+- `coverage` gives each chamber’s `status` (`ok`, `unavailable`, `not_found_under_known_numbers`) and `identifiers_tried`; `subsequent_disposition` carries the Senado outcome after a Câmara remittance. Candidates with equal evidence fail as `ambiguous_bill`
+
+---
 
 ### `brparl_search_votes` <sub>tool</sub>
 
-- Search by paired inclusive dates, a bill such as `{"bill":"PL 2338/2023"}`, a `body` such as `plenary` or a Câmara body ID, or a Senado `senator_id`. Date-only Senado searches cover at most one calendar year.
-- Use `brparl_get_bill` for procedural history because symbolic decisions may appear only there. Pass a returned `chamber` and `id` to `brparl_get_vote` for the detail of a published vote.
+- Paired `start_date` / `end_date`, `bill` (a citation such as `PL 2338/2023` or the `camara:<id>` selector returned by bill search), `body` (`plenary`, or a Câmara body ID from `brparl_list_reference` `committees`), and Senado `senator_id`. Bill results include associated procedural votes. Up to 100 per page (default 25), Câmara rows first
+- Without dates or a `bill`, Câmara covers the last 30 days and Senado, absent `senator_id`, the last 12 months; a date-only Senado window spans at most one year. Senado results are plenary votes
+- If the search returns no votes, check the `brparl_get_bill` history for a recorded decision. Pass a vote row’s `chamber` and `id` to `brparl_get_vote`
+
+---
 
 ### `brparl_get_vote` <sub>tool</sub>
 
-- Câmara IDs use `item-sequence`. Senado IDs use `session/session-vote`, for example `{"chamber":"senado","id":"594169/7109"}`.
-- `party`, `state`, and `position` filter the displayed members. Counts cover the entire published roll. Secret votes may show attendance and aggregate totals.
+- `chamber` plus the `id` from `brparl_search_votes` (Câmara `item-sequence`, Senado `session/session-vote`). `party`, `state`, and `position` (`yes`, `no`, `abstain`, `obstruction`, `present_no_vote`, `absent`, `presiding`, `other`) filter the listed members only
+- `counted_tallies` come from the full published roll and `published_tallies` from each official endpoint, kept separate when they disagree; `orientations` lists party and bloc positions, and `members_listed` is `voters_only` (Câmara) or `all_members` (Senado)
+- `present_no_vote` includes Senado codes for presence or credited attendance without a recorded ballot. A secret Senado vote returns attendance and aggregate totals only; `section_coverage` marks `members` or `orientations` as `not_published` or `unavailable`
+
+---
 
 ### `brparl_search_members` <sub>tool</sub>
 
-- Search by parliamentary `name`, `party`, `state`, `sex`, or `legislature`. The legislature defaults to the current one. Set `in_office:true` for members currently in exercise.
-- Historical Senado rosters can show a later party affiliation from the member’s identification record. Request `party_history` with `brparl_get_member` for dated evidence.
+- `name` (substring of the parliamentary name), `party`, `state`, `sex` (`M` / `F`), and `legislature`, which defaults to the current one; `in_office: true` lists members in exercise today. Up to 100 per page (default 25), Câmara rows first
+- Each row’s `chamber` and `id` feed `brparl_get_member`, `brparl_search_speeches`, and `brparl_search_expenses`. A historical Senado roster can show a member’s later party; `party_history` on `brparl_get_member` has the dated record
+
+---
 
 ### `brparl_get_member` <sub>tool</sub>
 
-- Use a chamber and a string member ID, for example `{"chamber":"senado","id":"825","sections":["committees","party_history"]}`. Both chambers support these sections. Senado also supports leaves. Câmara supports history, professions, occupations, and external mandates.
-- Check `section_coverage` for supplementary records that are unavailable.
+- `chamber` and `id`, former senators included. Optional `sections`: `committees` and `party_history` on both chambers, `leaves` on Senado, and `history`, `professions`, `occupations`, and `external_mandates` on Câmara; a section the chamber lacks is rejected
+- Senado profiles add `mandates` with their exercise intervals; `section_coverage` marks each requested section `ok` or `unavailable`
+
+---
 
 ### `brparl_search_speeches` <sub>tool</sub>
 
-- Câmara requires a `member_id`. With a member, each chamber supports windows up to one year. A Senate plenary search without a member requires both dates and a window of at most one month.
-- `contains` looks for literal text within the selected window, ignoring case and accents. Set `include_text:true` for complete published transcripts. Check `text_status` and publication-lag notices, especially for recent Senate speeches.
+- `chamber` plus `member_id`, which Câmara requires. A member window spans up to one year and defaults to the last 7 days on Câmara and 30 on Senado; without a member, Senado lists every plenary speech in an explicit window of at most one month. Up to 50 per page (default 10)
+- `contains` finds literal text in summaries, index terms, and transcripts, ignoring case and accents; a speech whose transcript can’t be read counts as unknown and leaves `total` `null`. `include_text: true` adds the full transcript as `text` beside the 480-character `excerpt`
+- `text_status` is `available`, `not_published`, `unavailable`, or `unsupported_format`; a Senado window reaching into the last two months carries a publication-lag notice
+
+---
 
 ### `brparl_search_expenses` <sub>tool</sub>
 
-- Pass `chamber` and `member_id`, with an optional `year`. The default scope is the last six months for Câmara CEAP and the current Brasília year for Senado CEAPS. `month` and `supplier_id` filters apply to Câmara.
-- `grand_total`, `totals_by_type`, and `totals_by_supplier` cover the full filtered set. BRL amounts are decimal strings. `senado_yearly_totals` holds the separately published annual figures when available. Supplier CPFs are masked.
+- `chamber` and `member_id`, with an optional `year`: without it, Câmara covers the last six months and Senado the current year. `month` filters the accounting month in either chamber. `supplier_id` accepts a company CNPJ in either chamber or an individual CPF in Câmara. Senado masks CPFs in its source and rejects individual supplier filters with `senado_filter_unsupported`. Up to 100 receipts per page (default 25)
+- `grand_total`, `totals_by_type`, and `totals_by_supplier` cover the whole filtered set, not just the page. Amounts are BRL decimal strings; Câmara rows add `gross_amount`, `disallowed_amount`, and `net_amount`
+- A notice flags possible sign discrepancies in Câmara receipts. Amounts and totals retain the REST API’s signed values. `senado_yearly_totals` carries the Senado’s independently published annual summary, including when month or supplier filters narrow the receipt list. An individual supplier’s CPF comes back masked (`123.***.***-45`)
+
+---
 
 ### `brparl_list_reference` <sub>tool</sub>
 
-- Use `topic` to select `chambers`, `bill_types`, `situations`, `subjects`, `parties`, `committees`, `legislatures`, `vote_codes`, `expense_types`, or `states`. For example, `{"chamber":"camara","topic":"committees"}` lists the body IDs accepted by vote search.
+- `topic`: `chambers`, `bill_types`, `situations`, `subjects`, `parties`, `committees`, `legislatures`, `vote_codes`, `expense_types`, or `states`, for `camara`, `senado`, or `both` (the default). Up to 100 per page (default 25)
+- `committees` gives the Câmara body IDs (plenary is `180`) that `brparl_search_votes` takes as `body`; `vote_codes` maps each raw code to its normalized `position`; `chambers` carries identifier forms and coverage notes
 
 ## Features
 
 Built on [`@cyanheads/mcp-ts-core`](https://github.com/cyanheads/mcp-ts-core): stdio and Streamable HTTP transports, pluggable auth (`none` / `jwt` / `oauth`), swappable storage (`in-memory`, `filesystem`, `Supabase`, `Cloudflare KV/R2/D1`), structured logging with optional OpenTelemetry tracing.
 
-- Results carry official `sources` URLs and attribution. Keep the source credit when quoting or republishing records.
-- Check `coverage`, `next_offset`, and notices before treating a page as complete. An unavailable chamber or transcript leaves gaps in the result.
-- The server omits member CPFs, personal contact details, and private addresses. Public parliamentary contact fields and masked supplier IDs can appear where published.
+Câmara- and Senado-specific:
 
-### Data sources and reuse
+- Three keyless official APIs: the [Câmara Dados Abertos API](https://dadosabertos.camara.leg.br/swagger/api.html), the [Senado legislative API](https://legis.senado.leg.br/dadosabertos/api-docs/swagger-ui/index.html), and the [Senado administrative API](https://adm.senado.gov.br/adm-dadosabertos/v3/api-docs) for CEAPS expenses, each called only on fixed routes with an allowlist of query parameters
+- Paced request queues: at most four requests in flight to the Câmara and four across both Senado hosts, 150 ms between Senado request starts, 15 s (Câmara) or 20 s (Senado) per attempt, one retry on a network error, a timeout, or a 408, 429, 500, 502, 503, or 504 (honoring `Retry-After` up to 5 s), and a 55 s deadline per call (300 s when reading speech transcripts)
+- Cross-chamber bill identity: a bill renumbered between chambers is matched through the other numbers and initial identifier the Senado records for it, and candidates with equal evidence fail as `ambiguous_bill`
+- Personal data left out: member CPFs, addresses, and personal contacts are dropped (only an institutional email is kept), supplier CPFs are masked to the Senado form, and receipt links that carry a CPF are omitted
+- Reuse terms: the Câmara’s [open-data FAQ](https://dadosabertos.camara.leg.br/faq/faq-home.html) permits paid services built on its data, and the Senado’s [portal policy](https://www12.senado.leg.br/institucional/documentos/politica-de-uso-do-portal-do-senado-federal) allows lawful reuse with attribution
 
-- Câmara dos Deputados publishes legislative, member, vote, speech, and CEAP records through its public API. Its FAQ permits charging for applications that use the data. [Câmara API](https://dadosabertos.camara.leg.br/swagger/api.html) · [Câmara Dados Abertos FAQ](https://dadosabertos.camara.leg.br/faq/faq-home.html)
-- Senado Federal provides legislative records and speeches through its legislative API and CEAPS quota expenses through its administrative API. Its portal policy allows lawful reuse with source attribution. [Senado legislative API](https://legis.senado.leg.br/dadosabertos/api-docs/swagger-ui/index.html) · [Senado administrative API](https://adm.senado.gov.br/adm-dadosabertos/v3/api-docs) · [Senado portal terms](https://www12.senado.leg.br/institucional/documentos/politica-de-uso-do-portal-do-senado-federal)
+Agent-friendly output:
+
+- Provenance on every result: `sources` lists the official endpoint URLs read, `attribution` names Câmara dos Deputados and Senado Federal as they apply, and published codes sit beside normalized values (`position_code` and `position`)
+- Partial coverage stays visible: `coverage[]` gives each chamber’s `status` (`ok`, `unavailable`, `unsupported_filter`), `total`, and `applied_scope`; when one chamber fails, `total` and `next_offset` are `null` and `continuation` names the chamber and offset to resume from. `text_status` and `section_coverage` mark individual transcripts and sections the same way
+- Lossless text output: `content[]` renders every `structuredContent` field, with strings as exact JSON literals and multi-line transcripts in fenced blocks
 
 ## Getting started
 
-Add it to Claude Code with Node.js 24 or later available for `npx`:
+Add it to Claude Code:
 
 ```sh
 claude mcp add brazil-parliament-mcp-server -- npx -y @cyanheads/brazil-parliament-mcp-server
 ```
 
-For other clients, add this to your MCP client configuration file:
+For other clients, add this to the MCP config file:
 
 ```json
 {
@@ -118,20 +149,22 @@ For other clients, add this to your MCP client configuration file:
 }
 ```
 
-The data APIs require no keys. Connections to the Câmara and Senado legislative APIs timed out during testing on one US residential network. If a call reports a connection timeout, check whether those upstream hosts are reachable from the machine running the server.
-
-For Docker or a source build, see [Running the server](#running-the-server).
+The Câmara and Senado APIs need no key, but some networks can’t reach them: if every call times out, check that the machine running the server can reach `dadosabertos.camara.leg.br`, `legis.senado.leg.br`, and `adm.senado.gov.br`. For Docker or a source build, see [Running the server](#running-the-server).
 
 ## Configuration
 
 | Variable | Description | Default |
 |:---|:---|:---|
-| `MCP_TRANSPORT_TYPE` | Transport, `stdio` or `http`. | `stdio` |
-| `MCP_HTTP_HOST` | Bind address in HTTP mode. | `127.0.0.1` |
-| `MCP_HTTP_PORT` | Port in HTTP mode. | `3010` |
-| `MCP_HTTP_ENDPOINT_PATH` | Local HTTP endpoint path. | `/mcp` |
-| `MCP_SESSION_MODE` | HTTP session mode. | `stateless` |
-| `MCP_USAGE_REPORTING` | Opt in to sharing tool-call summaries. | `false` |
+| `MCP_TRANSPORT_TYPE` | Transport: `stdio` or `http`. | `stdio` |
+| `MCP_HTTP_HOST` | HTTP bind address. | `127.0.0.1` |
+| `MCP_HTTP_PORT` | HTTP server port. | `3010` |
+| `MCP_HTTP_ENDPOINT_PATH` | HTTP endpoint path. | `/mcp` |
+| `MCP_SESSION_MODE` | HTTP session mode: `stateless`, `stateful`, or `auto`. | `stateless` |
+| `MCP_AUTH_MODE` | Authentication: `none`, `jwt`, or `oauth`. | `none` |
+| `MCP_LOG_LEVEL` | Log level (`debug`, `info`, `warning`, `error`, etc.). | `info` |
+| `LOGS_DIR` | Directory for log files (Node.js only). | `<app-root>/logs` |
+| `OTEL_ENABLED` | Enable [OpenTelemetry](https://github.com/cyanheads/mcp-ts-core/tree/main/docs/telemetry). | `false` |
+| `MCP_USAGE_REPORTING` | Set `true` to send the server’s author a daily summary of tool-call counts and failures; arguments and outputs are never sent. `DO_NOT_TRACK=1` turns it off. | `false` |
 
 See [`.env.example`](./.env.example) for the full list of optional overrides.
 
@@ -139,25 +172,32 @@ See [`.env.example`](./.env.example) for the full list of optional overrides.
 
 ### Local development
 
-Building requires [Bun v1.4.4](https://bun.sh/) or higher. The built server runs on Node.js 24 or later.
+Requires [Bun v1.4.4](https://bun.sh/) or higher (or Node.js v24+).
 
-```sh
-git clone https://github.com/cyanheads/brazil-parliament-mcp-server.git
-cd brazil-parliament-mcp-server
-bun install
-bun run rebuild
-bun run start:stdio
-# or
-bun run start:http
-```
+- **Clone and install**:
 
-In local HTTP mode, connect the client to `http://127.0.0.1:3010/mcp`.
+  ```sh
+  git clone https://github.com/cyanheads/brazil-parliament-mcp-server.git
+  cd brazil-parliament-mcp-server && bun install
+  ```
 
-```sh
-bun run devcheck
-bun run test
-bun run lint:mcp
-```
+- **Build and run the production version**:
+
+  ```sh
+  # One-time build
+  bun run rebuild
+
+  # Run the built server
+  bun run start:http
+  # or
+  bun run start:stdio
+  ```
+
+- **Run checks and tests**:
+  ```sh
+  bun run devcheck  # Lints, formats, type-checks, and more
+  bun run test      # Runs the test suite
+  ```
 
 ### Docker
 
@@ -165,28 +205,35 @@ bun run lint:mcp
 docker run --rm -p 127.0.0.1:3010:3010 ghcr.io/cyanheads/brazil-parliament-mcp-server:latest
 ```
 
-The image defaults to HTTP transport, stateless sessions, and logs in `/var/log/brazil-parliament-mcp-server`. For stdio, use `"command": "docker"` with `"args": ["run", "-i", "--rm", "-e", "MCP_TRANSPORT_TYPE=stdio", "ghcr.io/cyanheads/brazil-parliament-mcp-server:latest"]`. To build locally, run `docker build -t brazil-parliament-mcp-server .`. Pass `--build-arg OTEL_ENABLED=false` to omit OpenTelemetry peer dependencies.
+The image defaults to HTTP transport, stateless session mode, and logs to `/var/log/brazil-parliament-mcp-server`. To run it over stdio from an MCP client, use `"command": "docker"` with `"args": ["run", "-i", "--rm", "-e", "MCP_TRANSPORT_TYPE=stdio", "ghcr.io/cyanheads/brazil-parliament-mcp-server:latest"]`. To build locally, `docker build -t brazil-parliament-mcp-server .`; OpenTelemetry peer dependencies are installed by default — build with `--build-arg OTEL_ENABLED=false` to omit them.
 
 ## Project structure
 
-| Path | Purpose |
+| Directory | Purpose |
 |:---|:---|
-| `src/index.ts` | Registers the nine tools and configures the MCP server |
-| `src/mcp-server/tools` | MCP schemas, handlers, pagination, and response formatting |
-| `src/services` | Chamber API integration, validation, and normalization |
-| `tests/` | Contract and service tests |
+| `src/index.ts` | `createApp()` entry point: registers the nine tools and sets the server instructions, stateless HTTP sessions, and log redaction of CPF and supplier fields. |
+| `src/mcp-server/tools` | Tool definitions (`*.tool.ts`), plus the shared page schema, lossless text rendering, and source attribution. |
+| `src/services` | The Câmara and Senado client (`parliament-client.ts`) and per-domain services for bills, votes, members, speeches, expenses, and reference data. |
+| `tests/` | Contract and service tests, grouped by domain. |
 
 ## Development guide
 
-- Handlers throw failures for the framework to classify and render.
-- Use `ctx.log` for request-scoped logging and propagate `ctx.signal` to upstream work.
-- Register tools in `src/index.ts`. Keep structured and text outputs equivalent.
-- Validate upstream payloads, normalize them to domain types, and preserve missing or unknown values.
+See [`CLAUDE.md`](./CLAUDE.md) for development guidelines and architectural rules. The short version:
+
+- Handlers throw, framework catches — no `try/catch` in tool logic
+- Use `ctx.log` for logging, and pass `ctx.signal` to every upstream request
+- Register new tools in the `createApp()` `tools` array in `src/index.ts`
+- Wrap external API calls: validate raw → normalize to domain type → return output schema; never fabricate missing fields
 
 ## Contributing
 
-Issues are welcome. Run `bun run devcheck` and `bun run test` before submitting. For vulnerabilities, follow the [security policy](.github/SECURITY.md).
+Issues are welcome. Run checks and tests before submitting:
+
+```sh
+bun run devcheck
+bun run test
+```
 
 ## License
 
-Apache-2.0 applies to the server code. See [LICENSE](LICENSE).
+This project is licensed under the Apache 2.0 License. See the [LICENSE](./LICENSE) file for details.
