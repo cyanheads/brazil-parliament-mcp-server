@@ -59,7 +59,7 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 
 ### `brparl_get_bill` <sub>tool</sub>
 
-- Pass a citation such as `PL nº 2.338/2023` or `PL2338/2023`, the `camara:<id>` selector returned for a document with no published year, or the row’s `chamber` and `id` together. Returns each chamber stage it can identify, initiating chamber first, with authors, deliberation, generated norm, steps, and `section_coverage`
+- Pass a citation such as `PL nº 2.338/2023` or `PL2338/2023`, the `camara:<id>` selector returned for a document with no published year, or the row’s `chamber` and `id` together. Returns each chamber stage it can identify, initiating chamber first, with authors, generated norm, steps, and `section_coverage`. On Câmara stages, `appreciation` identifies who can decide the bill. On Senado stages, `deliberation` gives the published decision when available
 - `history_limit` (default 10, cap 100) and `history_offset` page every stage at once; each stage reports its own `next_history_offset`, and `has_more` is `null` when an incomplete history leaves it unknown. `include_related: false` drops the related and attached bill lists
 - `coverage` gives each chamber’s `status` (`ok`, `unavailable`, `not_found_under_known_numbers`) and `identifiers_tried`; `subsequent_disposition` carries the Senado outcome after a Câmara remittance. Candidates with equal evidence fail as `ambiguous_bill`
 
@@ -85,13 +85,14 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 ### `brparl_search_members` <sub>tool</sub>
 
 - `name` (substring of the parliamentary name), `party`, `state`, `sex` (`M` / `F`), and `legislature`, which defaults to the current one; `in_office: true` lists members in exercise today. Up to 100 per page (default 25), Câmara rows first
-- Each row’s `chamber` and `id` feed `brparl_get_member`, `brparl_search_speeches`, and `brparl_search_expenses`. A historical Senado roster can show a member’s later party; `party_history` on `brparl_get_member` has the dated record
+- Each row’s `chamber` and `id` feed `brparl_get_member`, `brparl_search_speeches`, and `brparl_search_expenses`. Câmara legislature rosters return each deputy once. `party` comes from the first matching row and `parties` lists the distinct affiliations matching the search. A historical Senado roster can show a member’s later party; `party_history` on `brparl_get_member` has the dated record
 
 ---
 
 ### `brparl_get_member` <sub>tool</sub>
 
 - `chamber` and `id`, former senators included. Optional `sections`: `committees` and `party_history` on both chambers, `leaves` on Senado, and `history`, `professions`, `occupations`, and `external_mandates` on Câmara; a section the chamber lacks is rejected
+- Câmara `committees` includes past and current memberships through the Brasília date of the request. Câmara `party_history` identifies the legislature and when an affiliation was observed (`observed_at`), where published. Senado affiliation dates are the published interval (`from`, `to`).
 - Senado profiles add `mandates` with their exercise intervals; `section_coverage` marks each requested section `ok` or `unavailable`
 
 ---
@@ -108,7 +109,7 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 
 - `chamber` and `member_id`, with an optional `year`: without it, Câmara covers the last six months and Senado the current year. `month` filters the accounting month in either chamber. `supplier_id` accepts a company CNPJ in either chamber or an individual CPF in Câmara. Senado masks CPFs in its source and rejects individual supplier filters with `senado_filter_unsupported`. Up to 100 receipts per page (default 25)
 - `grand_total`, `totals_by_type`, and `totals_by_supplier` cover the whole filtered set, not just the page. Amounts are BRL decimal strings; Câmara rows add `gross_amount`, `disallowed_amount`, and `net_amount`
-- A notice flags possible sign discrepancies in Câmara receipts. Amounts and totals retain the REST API’s signed values. `senado_yearly_totals` carries the Senado’s independently published annual summary, including when month or supplier filters narrow the receipt list. An individual supplier’s CPF comes back masked (`123.***.***-45`)
+- When a Câmara receipt shows a possible sign discrepancy, `computed_totals` gives the grand total and totals by category using gross less disallowed across the filtered ledger. The receipt amounts and ordinary totals retain the REST API’s signed values. `senado_yearly_totals` carries the Senado’s independently published annual summary, including when month or supplier filters narrow the receipt list. An individual supplier’s CPF comes back masked (`123.***.***-45`)
 
 ---
 
