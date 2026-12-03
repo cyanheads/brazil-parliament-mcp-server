@@ -282,10 +282,10 @@ async function camaraReferences(
       );
       return parties.map((row) => ({
         chamber: 'camara',
-        code: row.id,
+        code: row.sigla,
         label: row.nome,
         source_url: `${camaraBase}/partidos/${row.id}`,
-        details: { sigla: row.sigla },
+        details: { sigla: row.sigla, raw_code: row.id },
       }));
     }
     case 'committees': {
@@ -397,9 +397,14 @@ async function senadoReferences(
     case 'parties':
       return senateVocabulary(ctx, signal, topic, senateParties, (rows) =>
         rows.map((row) => ({
-          code: row.Codigo,
+          code: row.Sigla,
           label: row.Nome,
-          details: { sigla: row.Sigla, from: row.DataCriacao, to: row.DataExtincao },
+          details: {
+            sigla: row.Sigla,
+            raw_code: row.Codigo,
+            from: row.DataCriacao,
+            to: row.DataExtincao,
+          },
         })),
       );
     case 'committees':

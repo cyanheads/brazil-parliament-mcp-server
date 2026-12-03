@@ -88,7 +88,7 @@ it.each([
     payload: {
       ListaPartidos: { Partidos: { Partido: { Codigo: 3, Sigla: 'EX', Nome: 'Partido Exemplo' } } },
     },
-    expected: { code: '3', label: 'Partido Exemplo' },
+    expected: { code: 'EX', label: 'Partido Exemplo', details: { raw_code: '3', sigla: 'EX' } },
   },
   {
     topic: 'committees',
@@ -130,6 +130,49 @@ it.each([
     );
   },
 );
+
+it('keeps party abbreviations, historical records, and their official provenance across chambers', async () => {
+  const parties = `${senado}/senador/partidos`;
+  upstream(
+    route(`${camara}/partidos`, {
+      dados: [{ id: 36844, sigla: 'PT', nome: 'Partido dos Trabalhadores' }],
+    }),
+    route(parties, {
+      ListaPartidos: {
+        Partidos: {
+          Partido: [
+            { Codigo: 14, Sigla: 'PL', Nome: 'Partido Liberal', DataExtincao: '2006-10-26' },
+            { Codigo: 23, Sigla: 'PL', Nome: 'Partido Liberal', DataCriacao: '2019-05-07' },
+          ],
+        },
+      },
+    }),
+  );
+  success(
+    await runToolContract(listReferenceTool, { topic: 'parties' }),
+    {
+      total: 3,
+      items: [
+        {
+          code: 'PT',
+          source_url: `${camara}/partidos/36844`,
+          details: { raw_code: '36844', sigla: 'PT' },
+        },
+        {
+          code: 'PL',
+          source_url: parties,
+          details: { raw_code: '14', sigla: 'PL', to: '2006-10-26' },
+        },
+        {
+          code: 'PL',
+          source_url: parties,
+          details: { raw_code: '23', sigla: 'PL', from: '2019-05-07' },
+        },
+      ],
+    },
+    ['PT', 'PL', 'raw_code', '14', '23', '2006-10-26', '2019-05-07', `${camara}/partidos/36844`],
+  );
+});
 
 it('reuses Câmara state vocabulary with provenance and covers empty clamped pages', async () => {
   const url = `${camara}/referencias/deputados/siglaUF`;
