@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.3.0](changelog/0.3.x/0.3.0.md) — 2026-12-03 · ⚠️ Breaking
+
+Correct Câmara member history, legislature rosters and bill stages.
+
 ## [0.2.1](changelog/0.2.x/0.2.1.md) — 2026-12-02
 
 Page filtered vote rolls and resolve compact Brazilian bill citations.

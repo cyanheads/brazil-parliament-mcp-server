@@ -1,6 +1,6 @@
 # brazil-parliament-mcp-server - Directory Structure
 
-Generated on: 2026-12-02 11:35:17
+Generated on: 2026-12-03 22:39:51
 
 ```text
 brazil-parliament-mcp-server/
@@ -26,6 +26,7 @@ brazil-parliament-mcp-server/
 ├── changelog/
 │   ├── 0.1.x/
 │   ├── 0.2.x/
+│   ├── 0.3.x/
 │   └── template.md
 ├── docs/
 │   └── design.md
