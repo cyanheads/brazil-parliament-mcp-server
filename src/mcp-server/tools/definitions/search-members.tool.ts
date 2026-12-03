@@ -38,7 +38,11 @@ export const searchMembersTool = tool('brparl_search_members', {
       .default('both')
       .describe('Chamber to search. Both lists Câmara before Senado.'),
     name: optionalFilter.describe('Substring of the Portuguese parliamentary name'),
-    party: optionalFilter.transform((value) => value?.toUpperCase()).describe('Party abbreviation'),
+    party: optionalFilter
+      .transform((value) => value?.toUpperCase())
+      .describe(
+        'Party abbreviation. Câmara legislature rosters list matching affiliations in parties.',
+      ),
     state: optionalFilter
       .transform((value) => value?.toUpperCase())
       .describe('Brazilian state or Federal District abbreviation, such as SP or DF.'),

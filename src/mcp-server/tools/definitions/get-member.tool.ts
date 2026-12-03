@@ -33,7 +33,7 @@ export const getMemberTool = tool('brparl_get_member', {
       .refine((items) => new Set(items).size === items.length, 'Sections must be unique.')
       .default([])
       .describe(
-        'Extra records to read. Committees and party history apply to both chambers. Leaves apply to Senado. History, professions, occupations, and external mandates apply to Câmara.',
+        'Extra records to read. Committees and party history apply to both chambers. Câmara committee history is through the current Brasília date, and its party history contains dated observations when available. Leaves apply to Senado. History, professions, occupations, and external mandates apply to Câmara.',
       ),
   }),
   output: memberResultSchema,

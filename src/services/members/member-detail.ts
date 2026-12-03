@@ -5,6 +5,7 @@ import { type Chamber, coverageSchema } from '../../mcp-server/tools/shared/page
 import { camaraGet, isNotFound, isTransient, senadoGet } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
 import {
+  brasiliaDay,
   camaraBase,
   collection,
   decode,
@@ -29,12 +30,13 @@ import {
 const description = (label: string) => text.optional().describe(label);
 const from = description('Published start date or year');
 const to = description('Published end date or year when known');
+const observationLegislature = z
+  .int()
+  .positive()
+  .optional()
+  .describe('Legislature of the deputy observation');
 const history = z.strictObject({
-  legislature: z
-    .int()
-    .positive()
-    .optional()
-    .describe('Legislature of the deputy status observation'),
+  legislature: observationLegislature,
   name: description('Parliamentary name at the observation'),
   party: description('Party abbreviation at the observation'),
   state: description('Federative unit at the observation'),
@@ -53,6 +55,8 @@ const party = z.strictObject({
   id: description('Official party identifier'),
   sigla: description('Party abbreviation'),
   name: description('Published party name'),
+  legislature: observationLegislature,
+  observed_at: description('Published date or timestamp of the Câmara party observation'),
   from,
   to,
 });
@@ -311,6 +315,51 @@ function deputyRows<T extends z.ZodType>(ctx: Context, signal: AbortSignal, path
   );
 }
 
+const deputyCommittee = object({
+  idOrgao: id,
+  siglaOrgao: optionalText,
+  nomeOrgao: optionalText,
+  titulo: optionalText,
+  dataInicio: optionalText,
+  dataFim: optionalText,
+});
+
+async function deputyCommittees(
+  ctx: Context,
+  signal: AbortSignal,
+  path: string,
+  dataFim: string,
+): Promise<Sections> {
+  const committees = await cachedProjection(
+    `camara:member-detail:${path}:${dataFim}`,
+    signal,
+    async (loadSignal) => {
+      const response = await camaraPages(
+        ctx,
+        path,
+        { dataFim },
+        (item) => {
+          const row = decode(deputyCommittee, item, path);
+          return {
+            id: row.idOrgao,
+            sigla: row.siglaOrgao,
+            name: row.nomeOrgao,
+            participation: row.titulo,
+            from: row.dataInicio,
+            to: row.dataFim,
+          };
+        },
+        { signal: loadSignal },
+      );
+      const unique = new Map(
+        response.items.map((membership) => [JSON.stringify(membership), membership]),
+      );
+      return { data: [...unique.values()], headers: response.headers };
+    },
+  );
+  return { committees };
+}
+
 async function deputySection(
   ctx: Context,
   signal: AbortSignal,
@@ -324,8 +373,15 @@ async function deputySection(
       if (section === 'party_history')
         return {
           party_history: rows.flatMap((row) => {
-            const date = row.dataHora ?? row.data;
-            return row.siglaPartido && date ? [{ sigla: row.siglaPartido, from: date }] : [];
+            if (!row.siglaPartido) return [];
+            return [
+              {
+                sigla: row.siglaPartido,
+                legislature:
+                  row.idLegislatura === undefined ? undefined : Number(row.idLegislatura),
+                observed_at: row.dataHora ?? row.data,
+              },
+            ];
           }),
         };
       return {
@@ -336,36 +392,6 @@ async function deputySection(
           state: row.siglaUf,
           status: row.situacao,
           date: row.dataHora ?? row.data,
-        })),
-      };
-    }
-    case 'committees': {
-      const orgao = object({
-        idOrgao: id,
-        siglaOrgao: optionalText,
-        nomeOrgao: optionalText,
-        titulo: optionalText,
-        dataInicio: optionalText,
-        dataFim: optionalText,
-      });
-      const rows = await cachedProjection(
-        `camara:member-detail:${path}`,
-        signal,
-        async (loadSignal) => {
-          const response = await camaraPages(ctx, path, {}, (item) => decode(orgao, item, path), {
-            signal: loadSignal,
-          });
-          return { data: response.items, headers: response.headers };
-        },
-      );
-      return {
-        committees: rows.map((row) => ({
-          id: row.idOrgao,
-          sigla: row.siglaOrgao,
-          name: row.nomeOrgao,
-          participation: row.titulo,
-          from: row.dataInicio,
-          to: row.dataFim,
         })),
       };
     }
@@ -574,6 +600,11 @@ export async function getMember(
   };
   const tasks = sections.map((section) => {
     const path = `${basePath}/${sectionPaths[chamber][section]}`;
+    if (chamber === 'camara' && section === 'committees') {
+      const day = brasiliaDay();
+      sources.add(`${base}${path}?dataFim=${day}`);
+      return supplement(ctx, section, deputyCommittees(ctx, signal, path, day));
+    }
     sources.add(base + path);
     return supplement(
       ctx,

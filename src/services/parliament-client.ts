@@ -69,8 +69,9 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
       'deputados',
       [...page, ...dates, 'nome', 'idLegislatura', 'siglaPartido', 'siglaUf', 'siglaSexo'],
     ],
+    [/^\/deputados\/\d+\/orgaos$/, 'deputados', [...page, 'dataFim']],
     [
-      /^\/deputados\/\d+(?:\/(?:historico|orgaos|profissoes|ocupacoes|mandatosExternos))?$/,
+      /^\/deputados\/\d+(?:\/(?:historico|profissoes|ocupacoes|mandatosExternos))?$/,
       'deputados',
       page,
     ],

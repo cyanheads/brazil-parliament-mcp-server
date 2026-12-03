@@ -36,7 +36,12 @@ it('uses legislature-only filters for a historical Câmara roster', async () => 
   const http = upstream(
     route(
       `${camara}/deputados`,
-      { dados: [deputy, { ...deputy, siglaPartido: 'YZ', situacao: 'Vacância' }] },
+      {
+        dados: [
+          { ...deputy, situacao: 'Exercício' },
+          { ...deputy, siglaPartido: 'YZ', situacao: 'Vacância' },
+        ],
+      },
       { total: 2 },
     ),
   );
@@ -45,13 +50,12 @@ it('uses legislature-only filters for a historical Câmara roster', async () => 
     result,
     {
       items: [
-        { id: '21', legislature: 56, party: 'EX' },
-        { id: '21', legislature: 56, party: 'YZ', status: 'Vacância' },
+        { id: '21', legislature: 56, party: 'EX', parties: ['EX', 'YZ'], status: 'Exercício' },
       ],
-      total: 2,
+      total: 1,
       next_offset: null,
     },
-    ['Deputada Sintética', 'EX', 'YZ', 'Vacância'],
+    ['Deputada Sintética', 'EX', 'YZ', 'parties', 'Exercício'],
   );
   expect(http.calls).toHaveLength(1);
   const query = new URL(http.calls[0]!.request.url).searchParams;
@@ -59,6 +63,63 @@ it('uses legislature-only filters for a historical Câmara roster', async () => 
   expect(query.has('dataInicio')).toBe(false);
   expect(query.has('dataFim')).toBe(false);
   expect(wireText(result)).not.toContain('"status" ` ` "in_office"');
+});
+
+it('merges IDs across source pages before applying the caller offset and coverage', async () => {
+  const path = `${camara}/deputados`;
+  const first = Array.from({ length: 100 }, (_, index) => ({ ...deputy, id: index + 1 }));
+  upstream(
+    route(
+      path,
+      { dados: first, links: [{ rel: 'next', href: '?pagina=2&itens=100' }] },
+      { total: 103, query: { idLegislatura: '56', pagina: '1' } },
+    ),
+    route(
+      path,
+      {
+        dados: [
+          { ...deputy, id: 100 },
+          { ...deputy, id: 100, siglaPartido: 'YZ' },
+          { ...deputy, id: 101 },
+        ],
+      },
+      { total: 103, query: { idLegislatura: '56', pagina: '2' } },
+    ),
+    route(`${senado}/senador/lista/legislatura/56`, {
+      ListaParlamentarLegislatura: { Parlamentares: { Parlamentar: senateMember } },
+    }),
+  );
+  success(
+    await runToolContract(searchMembersTool, { legislature: 56, offset: 99, limit: 2 }),
+    {
+      items: [
+        { id: '100', party: 'EX', parties: ['EX', 'YZ'] },
+        { id: '101', party: 'EX', parties: ['EX'] },
+      ],
+      total: 102,
+      next_offset: 101,
+      coverage: [
+        { chamber: 'camara', total: 101 },
+        { chamber: 'senado', total: 1 },
+      ],
+    },
+    ['"id" ` ` "100"', '"id" ` ` "101"', 'parties', 'YZ'],
+  );
+  success(
+    await runToolContract(searchMembersTool, { legislature: 56, offset: 101, limit: 200 }),
+    {
+      items: [{ id: '22', chamber: 'senado' }],
+      total: 102,
+      limit: 100,
+      next_offset: null,
+    },
+    ['Órgão Fictício', '"limit" ` ` 100'],
+  );
+  success(
+    await runToolContract(searchMembersTool, { chamber: 'camara', legislature: 56, offset: 101 }),
+    { items: [], total: 101, next_offset: null },
+    ['"items" ` ` []', '"next_offset" ` ` null'],
+  );
 });
 
 it('rejects a schema-invalid legislature before loading a roster or calendar', async () => {
@@ -214,14 +275,14 @@ it('pages across chambers after normalizing the historic singleton roster and fi
     }),
     {
       items: [
-        { id: '25', chamber: 'camara' },
+        { id: '25', chamber: 'camara', parties: ['EX'] },
         { id: '22', chamber: 'senado', state: 'AC' },
       ],
       total: 3,
       next_offset: null,
       notice: expect.stringContaining('later affiliation'),
     },
-    ['Segunda Sintética', 'Órgão Fictício', 'later affiliation', 'next_offset'],
+    ['Segunda Sintética', 'Órgão Fictício', 'later affiliation', 'next_offset', 'parties'],
   );
   const search = await runToolContract(searchMembersTool, {
     chamber: 'senado',
@@ -249,7 +310,8 @@ it('preserves the Câmara profile and every selected section while omitting CPF 
     route(`${url}/historico`, {
       dados: [
         { nome: deputy.nome, siglaPartido: 'EX', idLegislatura: 56, data: '2042-02-01' },
-        { nome: deputy.nome, siglaPartido: 'YZ', idLegislatura: 56, data: '2042-03-01' },
+        { nome: deputy.nome, siglaPartido: 'YZ', idLegislatura: 56, dataHora: '2042-03-01' },
+        { nome: deputy.nome, siglaPartido: 'ZZ', idLegislatura: 56 },
       ],
     }),
     route(
@@ -289,10 +351,12 @@ it('preserves the Câmara profile and every selected section while omitting CPF 
           history: [
             { party: 'EX', legislature: 56 },
             { party: 'YZ', date: '2042-03-01' },
+            { party: 'ZZ', legislature: 56 },
           ],
           party_history: [
-            { sigla: 'EX', from: '2042-02-01' },
-            { sigla: 'YZ', from: '2042-03-01' },
+            { sigla: 'EX', legislature: 56, observed_at: '2042-02-01' },
+            { sigla: 'YZ', legislature: 56, observed_at: '2042-03-01' },
+            { sigla: 'ZZ', legislature: 56 },
           ],
           committees: [{ id: '3', sigla: 'CE' }],
           professions: [{ name: 'Pesquisadora', code: '3' }],
@@ -303,6 +367,8 @@ it('preserves the Câmara profile and every selected section while omitting CPF 
     },
     [
       '2042-03-01',
+      'observed_at',
+      'ZZ',
       'Comissão exemplo',
       'Pesquisadora',
       'Docente',
@@ -310,11 +376,107 @@ it('preserves the Câmara profile and every selected section while omitting CPF 
       `![Photo](<${photo}>)`,
     ],
   );
+  expect(result.structuredContent).not.toHaveProperty('member.sections.party_history.0.from');
   for (const privateValue of ['PRIVATE-CPF-SENTINEL', 'private@example.invalid']) {
     expect(rendered).not.toContain(privateValue);
     expect(JSON.stringify(result.structuredContent)).not.toContain(privateValue);
   }
 });
+
+it('reads dated Câmara committee history across source pages and keeps distinct assignments', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-03T01:00:00Z'));
+  const url = `${camara}/deputados/21`;
+  const path = `${url}/orgaos`;
+  const first = { idOrgao: 3, titulo: 'Titular', dataInicio: '2021-01-01', dataFim: '2021-03-01' };
+  const second = { ...first, titulo: 'Suplente', dataInicio: '2021-03-02', dataFim: null };
+  const dataFim = '2026-12-02';
+  const http = upstream(
+    route(url, { dados: { id: 21, ultimoStatus: deputy } }),
+    route(
+      path,
+      {
+        dados: Array.from({ length: 100 }, () => first),
+        links: [{ rel: 'next', href: '?pagina=2&itens=100' }],
+      },
+      { total: 102, query: { dataFim, pagina: '1' } },
+    ),
+    route(path, { dados: [first, second] }, { total: 102, query: { dataFim, pagina: '2' } }),
+    route(path, { dados: [] }, { total: 0 }),
+  );
+  const result = await runToolContract(getMemberTool, {
+    chamber: 'camara',
+    id: '21',
+    sections: ['committees'],
+  });
+  success(
+    result,
+    {
+      sources: [url, `${path}?dataFim=${dataFim}`],
+      member: {
+        section_coverage: [{ section: 'committees', status: 'ok' }],
+        sections: {
+          committees: [
+            { id: '3', participation: 'Titular', from: '2021-01-01', to: '2021-03-01' },
+            { id: '3', participation: 'Suplente', from: '2021-03-02' },
+          ],
+        },
+      },
+    },
+    ['Titular', 'Suplente', '2021-01-01', '2021-03-02', `dataFim=${dataFim}`],
+  );
+  expect(
+    http.calls.slice(1).map(({ request }) => {
+      const query = new URL(request.url).searchParams;
+      return [query.get('dataFim'), query.get('dataInicio'), query.get('pagina')];
+    }),
+  ).toEqual([
+    [dataFim, null, '1'],
+    [dataFim, null, '2'],
+  ]);
+});
+
+it.each([false, true])(
+  'only reports an empty committee history when all pages are available (late page loss: %s)',
+  async (latePageLoss) => {
+    const url = `${camara}/deputados/21`;
+    const path = `${url}/orgaos`;
+    upstream(
+      route(url, { dados: { id: 21, ultimoStatus: deputy } }),
+      route(
+        path,
+        latePageLoss
+          ? {
+              dados: Array.from({ length: 100 }, () => ({ idOrgao: 3 })),
+              links: [{ rel: 'next', href: '?pagina=2&itens=100' }],
+            }
+          : { dados: [] },
+        { total: latePageLoss ? 101 : 0, query: { pagina: '1' } },
+      ),
+      route(path, {}, { status: 404, query: { pagina: '2' } }),
+    );
+    const result = await runToolContract(getMemberTool, {
+      chamber: 'camara',
+      id: '21',
+      sections: ['committees'],
+    });
+    const status = latePageLoss ? 'unavailable' : 'ok';
+    success(
+      result,
+      {
+        found: true,
+        member: { section_coverage: [{ section: 'committees', status }] },
+      },
+      ['committees', status],
+    );
+    if (latePageLoss) {
+      expect(result.structuredContent).not.toHaveProperty('member.sections.committees');
+      expect(wireText(result)).toContain('supplementary sources were unavailable (committees)');
+    } else {
+      expect(result.structuredContent).toHaveProperty('member.sections.committees', []);
+    }
+  },
+);
 
 it('resolves the member returned by search and projects historic Senado sections', async () => {
   const url = `${senado}/senador/22`;
@@ -364,6 +526,7 @@ it('resolves the member returned by search and projects historic Senado sections
             Filiacao: {
               Partido: { CodigoPartido: 7, SiglaPartido: 'YZ' },
               DataFiliacao: '2042-01-01',
+              DataDesfiliacao: '2042-03-01',
             },
           },
         },
@@ -401,12 +564,21 @@ it('resolves the member returned by search and projects historic Senado sections
         ],
         sections: {
           committees: [{ id: '2', sigla: 'EX' }],
-          party_history: [{ id: '7', sigla: 'YZ' }],
+          party_history: [{ id: '7', sigla: 'YZ', from: '2042-01-01', to: '2042-03-01' }],
           leaves: [],
         },
       },
     },
-    ['outside_current_exercise', 'Ciência Fictícia', '2042-04-01', 'committees', 'leaves', 'YZ'],
+    [
+      'outside_current_exercise',
+      'Ciência Fictícia',
+      '2042-04-01',
+      'committees',
+      'leaves',
+      'YZ',
+      '2042-01-01',
+      '2042-03-01',
+    ],
   );
 });
 

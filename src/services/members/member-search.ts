@@ -4,7 +4,7 @@ import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/erro
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import { senadoGet } from '../parliament-client.js';
 import { currentLegislature } from '../reference/reference-service.js';
-import { camaraPage } from '../shared/camara-pages.js';
+import { camaraPage, camaraPages } from '../shared/camara-pages.js';
 import {
   brasiliaDay,
   camaraBase,
@@ -31,6 +31,12 @@ export const memberRowSchema = z
       .optional()
       .describe(
         'Published party abbreviation, which can reflect a later affiliation in a historic Senate roster',
+      ),
+    parties: z
+      .array(text)
+      .optional()
+      .describe(
+        'Distinct party abbreviations matching the filters on a Câmara legislature roster, in source order',
       ),
     state: text.optional().describe('Published federative unit abbreviation'),
     legislature: z.number().int().positive().describe('Legislature used to scope the roster'),
@@ -176,22 +182,51 @@ export async function searchMemberRows(
       ordem: 'asc',
       ...(input.in_office ? { dataInicio: day, dataFim: day } : { idLegislatura: legislature }),
     };
+    const key = `camara:member-roster:${JSON.stringify(query)}`;
+    const parse = (row: unknown) => decode(deputyListRow, row, path);
+    const project = (row: z.infer<typeof deputyListRow>): MemberRow => ({
+      chamber,
+      id: row.id,
+      name: row.nome,
+      party: row.siglaPartido,
+      state: row.siglaUf,
+      legislature,
+      status: input.in_office ? 'in_office' : row.situacao,
+      photo_url: row.urlFoto,
+      email: institutionalEmail(chamber, row.email),
+      source_url: `${camaraBase}/deputados/${row.id}`,
+    });
+    if (!input.in_office) {
+      return cachedProjection(key, signal, async (loadSignal) => {
+        const { items, headers } = await camaraPages(ctx, path, query, parse, {
+          signal: loadSignal,
+        });
+        const deputies = new Map<string, { row: MemberRow; parties: Set<string> }>();
+        for (const item of items) {
+          let deputy = deputies.get(item.id);
+          if (!deputy) {
+            deputy = { row: project(item), parties: new Set() };
+            deputies.set(item.id, deputy);
+          }
+          if (item.siglaPartido) deputy.parties.add(item.siglaPartido);
+        }
+        const data = [...deputies.values()].map(({ row, parties }) => ({
+          ...row,
+          parties: [...parties],
+        }));
+        return { data, headers };
+      });
+    }
     const size = 100;
     const load = (page: number) =>
-      cachedProjection(
-        `camara:member-roster:${JSON.stringify(query)}:${page}`,
-        signal,
-        async (loadSignal) => {
-          const { items, total, nextPage, headers } = await camaraPage(
-            ctx,
-            path,
-            query,
-            (row) => decode(deputyListRow, row, path),
-            { page, size, signal: loadSignal },
-          );
-          return { data: { items, total, nextPage }, headers };
-        },
-      );
+      cachedProjection(`${key}:${page}`, signal, async (loadSignal) => {
+        const { items, total, nextPage, headers } = await camaraPage(ctx, path, query, parse, {
+          page,
+          size,
+          signal: loadSignal,
+        });
+        return { data: { items, total, nextPage }, headers };
+      });
     const first = await load(1);
     const fromPage = Math.floor(offset / size) + 1;
     const toPage = Math.floor(Math.min(offset + limit - 1, Number.MAX_SAFE_INTEGER) / size) + 1;
@@ -227,18 +262,7 @@ export async function searchMemberRows(
     const start = offset % size;
     return {
       total,
-      items: items.slice(start, start + limit).map((row) => ({
-        chamber,
-        id: row.id,
-        name: row.nome,
-        party: row.siglaPartido,
-        state: row.siglaUf,
-        legislature,
-        status: input.in_office ? 'in_office' : row.situacao,
-        photo_url: row.urlFoto,
-        email: institutionalEmail(chamber, row.email),
-        source_url: `${camaraBase}/deputados/${row.id}`,
-      })),
+      items: items.slice(start, start + limit).map(project),
     };
   }
 
