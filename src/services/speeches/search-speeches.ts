@@ -33,10 +33,13 @@ function windowFor(input: Search, today: string) {
       reason: 'member_required',
     });
   if (Boolean(input.start_date) !== Boolean(input.end_date))
-    throw validationError('Provide both start_date and end_date for the speech window.');
+    throw validationError('Provide both start_date and end_date for the speech window.', {
+      reason: 'date_pair_required',
+    });
   if (!input.member_id && !input.start_date)
     throw validationError(
       'Senado plenary searches require start_date and end_date within one month.',
+      { reason: 'date_pair_required' },
     );
   const end = input.end_date ?? today;
   const start =
@@ -44,11 +47,13 @@ function windowFor(input: Search, today: string) {
     new Date(Date.parse(`${end}T00:00:00Z`) - (input.chamber === 'camara' ? 6 : 29) * 86_400_000)
       .toISOString()
       .slice(0, 10);
-  if (start > end || end > calendarMonths(start, input.member_id ? 12 : 1))
+  const reversed = start > end;
+  if (reversed || end > calendarMonths(start, input.member_id ? 12 : 1))
     throw validationError(
       input.member_id
         ? 'Select an ordered speech window of at most one year.'
         : 'Select an ordered Senado plenary window of at most one month.',
+      { reason: reversed ? 'date_invalid' : 'date_window_exceeded' },
     );
   return { start, end };
 }

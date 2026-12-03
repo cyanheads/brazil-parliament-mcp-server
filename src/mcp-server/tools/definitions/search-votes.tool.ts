@@ -32,7 +32,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .string()
       .optional()
       .describe(
-        'Bill citation such as PL nº 2.338/2023 or a camara: selector from bill search. Includes associated procedure votes.',
+        'Bill citation such as PL 2338/2023 or PL2338/2023, or a camara: selector from bill search. Use a space after a type containing digits. Includes associated procedure votes.',
       ),
     body: z
       .string()
@@ -54,6 +54,42 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .describe('Empty-result guidance, page limit changes, or partial coverage caveats.'),
   },
   errors: [
+    {
+      reason: 'identifier_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The bill citation cannot be parsed.',
+      recovery: 'Use a bill citation in TYPE NUMBER/YEAR form, such as PL 2338/2023.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'date_invalid',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A date is invalid or start_date is after end_date.',
+      recovery: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'date_pair_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A required start_date or end_date is missing.',
+      recovery: 'Provide both start_date and end_date.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'date_window_exceeded',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A date-only search that includes Senado exceeds one calendar year.',
+      recovery: 'Shorten the date-only Senado window to one calendar year or less.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'filter_unsupported_for_chamber',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'No selected chamber supports all requested filters. Numeric body requires Câmara and senator_id requires Senado.',
+      recovery:
+        'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
+      thrownBy: 'service',
+    },
     {
       reason: 'body_format',
       code: JsonRpcErrorCode.ValidationError,

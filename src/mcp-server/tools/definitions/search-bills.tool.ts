@@ -75,6 +75,20 @@ export const searchBillsTool = tool('brparl_search_bills', {
   },
   errors: [
     {
+      reason: 'date_pair_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A required start_date or end_date is missing.',
+      recovery: 'Provide both start_date and end_date.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'date_invalid',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A date is invalid or start_date is after end_date.',
+      recovery: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+      thrownBy: 'service',
+    },
+    {
       reason: 'date_window_exceeded',
       code: JsonRpcErrorCode.ValidationError,
       when: 'The presentation date range exceeds the applicable chamber limit.',

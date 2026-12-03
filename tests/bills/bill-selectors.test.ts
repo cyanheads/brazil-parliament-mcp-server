@@ -197,6 +197,50 @@ it('uses the Senado member and subject parameters without replacing its progress
   );
 });
 
+it('explains how to broaden an empty Câmara subject query beyond the activity window', async () => {
+  upstream(route(propositions, { dados: [] }, { query: { codTema: '40' }, total: 0 }));
+  const guidance = 'Use an identifier year or provide both start_date and end_date';
+  success(
+    await runToolContract(searchBillsTool, { chamber: 'camara', subject: '40' }),
+    {
+      total: 0,
+      notice: expect.stringContaining(guidance),
+      coverage: [{ applied_scope: { activity_window_days: 30, subject: '40' } }],
+    },
+    ['Check the author or subject code', '30-day activity window', guidance],
+  );
+});
+
+it('explains how to broaden an empty Senado query using the implicit progress filter', async () => {
+  upstream(route(processes, [], { query: { codigoParlamentarAutor: '825', tramitando: 'S' } }));
+  const guidance = 'Use in_progress: false for bills no longer in progress';
+  const unfiltered = 'omit in_progress and use year or both start_date and end_date';
+  success(
+    await runToolContract(searchBillsTool, { chamber: 'senado', author_id: '825' }),
+    { total: 0, notice: expect.stringContaining(guidance) },
+    ['Check the author or subject code', guidance, unfiltered],
+  );
+});
+
+it('keeps explicit progress and identifier year distinct from the implicit Senado filter', async () => {
+  const notice =
+    'Check the author or subject code against the selected chamber, or remove a filter to broaden the search.';
+  const mock = upstream(route(processes, []));
+  for (const [input, expected] of [
+    [{ in_progress: true }, 'S'],
+    [{ in_progress: false }, 'N'],
+    [{ year: 2023 }, null],
+    [{ start_date: '2023-01-01', end_date: '2023-02-01' }, null],
+  ] as const) {
+    success(
+      await runToolContract(searchBillsTool, { chamber: 'senado', author_id: '825', ...input }),
+      { total: 0, notice },
+      [notice],
+    );
+    expect(new URL(mock.calls.at(-1)!.request.url).searchParams.get('tramitando')).toBe(expected);
+  }
+});
+
 it('suggests checking the law citation when a generated norm search is empty', async () => {
   upstream(route(processes, [], { query: { numeroNorma: '14133', anoNorma: '2021' } }));
   success(
@@ -282,6 +326,38 @@ it('accepts a full Brazilian citation while querying by canonical bill number', 
     { total: 0, coverage: [{ applied_scope: { bill: 'PL 2338/2023' } }] },
     ['PL 2338/2023'],
   );
+});
+
+it('resolves a compact citation through the same get-bill and vote lookups', async () => {
+  const mock = upstream(
+    route(
+      propositions,
+      { dados: [bill] },
+      { total: 1, query: { siglaTipo: 'PL', numero: '2338', ano: '2023' } },
+    ),
+    route(processes, [], { query: { sigla: 'PL', numero: '2338', ano: '2023' } }),
+    route(`${propositions}/801`, { dados: bill }),
+    route(`${propositions}/801/autores`, { dados: [] }),
+    route(`${propositions}/801/tramitacoes`, { dados: [] }),
+    route(`${propositions}/801/votacoes`, { dados: [] }),
+  );
+  const lookup = async (identifier: string) => {
+    success(
+      await runToolContract(getBillTool, { identifier, include_related: false }),
+      { stages: [{ identifier: 'PL 2338/2023' }] },
+      ['PL 2338/2023'],
+    );
+    success(
+      await runToolContract(searchVotesTool, { chamber: 'camara', bill: identifier }),
+      { total: 0, coverage: [{ applied_scope: { bill: 'PL 2338/2023' } }] },
+      ['PL 2338/2023'],
+    );
+  };
+  await lookup('PL 2338/2023');
+  const first = mock.calls.length;
+  await lookup('PL2338/2023');
+  const urls = mock.calls.map(({ request }) => request.url);
+  expect(urls.slice(0, first).sort()).toEqual(urls.slice(first).sort());
 });
 
 it('advertises the date and ID formats while accepting existing whitespace and leading zeros', () => {

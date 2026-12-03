@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { getBillTool } from '@/mcp-server/tools/definitions/get-bill.tool.js';
 import { searchBillsTool } from '@/mcp-server/tools/definitions/search-bills.tool.js';
 import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
+import { parseBillIdentifier } from '@/services/bills/bill-record.js';
 import {
   camara,
   route,
@@ -24,6 +25,29 @@ const reissues = [39, 40, 41].map((sequence) => ({
   identificacao: `MPV 2163-${sequence}/2001`,
 }));
 const dotted = { id: 151, identificacao: 'R.S 1/2019' };
+
+it.each([
+  ['r.s01/2019', 'R.S 1/2019'],
+  ['MPV2.163-41/2001', 'MPV 2163-41/2001'],
+  ['PL2 338/2023', 'PL2 338/2023'],
+  ['Projeto de Lei nº 2.338, de 2023', 'PL 2338/2023'],
+])('normalizes %s with the intended sigla and number', (citation, canonical) => {
+  expect(parseBillIdentifier(citation)?.canonical).toBe(canonical);
+});
+
+it.each(['PL2A338/2023', 'PL23.38/2023', 'PL2338/2023 arbitrary'])(
+  'rejects malformed citation %s',
+  (citation) => {
+    expect(parseBillIdentifier(citation)).toBeUndefined();
+    expect(parseBillIdentifier(citation, true)).toBeUndefined();
+  },
+);
+
+it('accepts a published stage suffix only in source mode', () => {
+  const citation = 'PL2338/2023 (Substitutivo)';
+  expect(parseBillIdentifier(citation)).toBeUndefined();
+  expect(parseBillIdentifier(citation, true)?.canonical).toBe('PL 2338/2023');
+});
 
 it('keeps dotted types and all reissues in the default Senado result', async () => {
   upstream(
@@ -108,7 +132,7 @@ it('selects the intended Senado reissue for detail and votes without sending the
   expect(invalid.structuredContent).toMatchObject({
     error: { code: JsonRpcErrorCode.ValidationError },
   });
-  expect(wireText(invalid)).toContain('Pass identifier alone');
+  expect(wireText(invalid)).toContain('TYPE NUMBER/YEAR');
 });
 
 it('round-trips a dotted sigla through Senado search and detail', async () => {

@@ -11,6 +11,147 @@ import { upstream, wireText } from '../members/contract-fixtures.js';
 
 it.each([
   {
+    reason: 'identifier_format',
+    call: () => runToolContract(searchVotesTool, { bill: 'PL 2338' }),
+    message: 'Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.',
+    hint: 'Use a bill citation in TYPE NUMBER/YEAR form, such as PL 2338/2023.',
+  },
+  {
+    reason: 'date_pair_required',
+    call: () => runToolContract(searchBillsTool, { start_date: '2025-01-01' }),
+    message: 'Pass start_date and end_date together in brparl_search_bills.',
+    hint: 'Provide both start_date and end_date.',
+  },
+  {
+    reason: 'date_invalid',
+    call: () =>
+      runToolContract(searchBillsTool, { start_date: '2025-01-02', end_date: '2025-01-01' }),
+    message: 'Start date must be on or before end date in brparl_search_bills.',
+    hint: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+  },
+  {
+    reason: 'date_invalid',
+    call: () =>
+      runToolContract(searchBillsTool, { start_date: '2025-13-45', end_date: '2026-01-01' }),
+    message:
+      'Use real YYYY-MM-DD calendar days for start_date and end_date in brparl_search_bills.',
+    hint: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+  },
+  {
+    reason: 'date_pair_required',
+    call: () => runToolContract(searchVotesTool, { start_date: '2025-01-01' }),
+    message: 'Pass start_date and end_date together to brparl_search_votes.',
+    hint: 'Provide both start_date and end_date.',
+  },
+  {
+    reason: 'date_invalid',
+    call: () =>
+      runToolContract(searchVotesTool, { start_date: '2025-01-02', end_date: '2025-01-01' }),
+    message: 'Use start_date on or before end_date in brparl_search_votes.',
+    hint: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+  },
+  {
+    reason: 'date_invalid',
+    call: () =>
+      runToolContract(searchVotesTool, { start_date: '2025-13-45', end_date: '2026-01-01' }),
+    message:
+      'Pass real YYYY-MM-DD calendar days for start_date and end_date in brparl_search_votes.',
+    hint: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+  },
+  {
+    reason: 'date_pair_required',
+    call: () =>
+      runToolContract(searchSpeechesTool, { chamber: 'senado', start_date: '2025-01-01' }),
+    message: 'Provide both start_date and end_date for the speech window.',
+    hint: 'Provide both start_date and end_date.',
+  },
+  {
+    reason: 'date_invalid',
+    call: () =>
+      runToolContract(searchSpeechesTool, {
+        chamber: 'senado',
+        start_date: '2025-01-02',
+        end_date: '2025-01-01',
+      }),
+    message: 'Select an ordered Senado plenary window of at most one month.',
+    hint: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+  },
+  {
+    reason: 'date_window_exceeded',
+    call: () =>
+      runToolContract(searchVotesTool, {
+        chamber: 'senado',
+        start_date: '2024-01-01',
+        end_date: '2025-01-02',
+      }),
+    message:
+      'Use a range of at most one calendar year in brparl_search_votes for a date-only Senado search.',
+    hint: 'Shorten the date-only Senado window to one calendar year or less.',
+  },
+  {
+    reason: 'filter_unsupported_for_chamber',
+    call: () => runToolContract(searchVotesTool, { chamber: 'senado', body: '180' }),
+    message:
+      'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
+    hint: 'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
+  },
+  {
+    reason: 'filter_unsupported_for_chamber',
+    call: () => runToolContract(searchVotesTool, { chamber: 'camara', senator_id: '5012' }),
+    message:
+      'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
+    hint: 'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
+  },
+  {
+    reason: 'filter_unsupported_for_chamber',
+    call: () =>
+      runToolContract(searchVotesTool, { chamber: 'both', body: '180', senator_id: '5012' }),
+    message:
+      'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
+    hint: 'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
+  },
+  {
+    reason: 'date_pair_required',
+    call: () => runToolContract(searchSpeechesTool, { chamber: 'senado' }),
+    message: 'Senado plenary searches require start_date and end_date within one month.',
+    hint: 'Provide both start_date and end_date.',
+  },
+  {
+    reason: 'date_window_exceeded',
+    call: () =>
+      runToolContract(searchSpeechesTool, {
+        chamber: 'senado',
+        start_date: '2024-01-01',
+        end_date: '2024-02-02',
+      }),
+    message: 'Select an ordered Senado plenary window of at most one month.',
+    hint: 'Shorten the window to one month for Senado plenary speeches or one year for member speeches.',
+  },
+  {
+    reason: 'date_window_exceeded',
+    call: () =>
+      runToolContract(searchSpeechesTool, {
+        chamber: 'senado',
+        member_id: '5012',
+        start_date: '2024-01-01',
+        end_date: '2025-01-02',
+      }),
+    message: 'Select an ordered speech window of at most one year.',
+    hint: 'Shorten the window to one month for Senado plenary speeches or one year for member speeches.',
+  },
+  {
+    reason: 'date_window_exceeded',
+    call: () =>
+      runToolContract(searchSpeechesTool, {
+        chamber: 'camara',
+        member_id: '21',
+        start_date: '2024-01-01',
+        end_date: '2025-01-02',
+      }),
+    message: 'Select an ordered speech window of at most one year.',
+    hint: 'Shorten the window to one month for Senado plenary speeches or one year for member speeches.',
+  },
+  {
     reason: 'section_unsupported_for_chamber',
     call: () =>
       runToolContract(getMemberTool, { chamber: 'camara', id: '21', sections: ['leaves'] }),
@@ -126,10 +267,15 @@ it('keeps a lone malformed citation separate from a selector conflict', async ()
     error: {
       code: -32007,
       message:
-        'Pass identifier alone, such as PL 2338/2023, or pass chamber and a positive decimal id together to brparl_get_bill.',
+        'Pass a bill identifier in TYPE NUMBER/YEAR form, such as PL 2338/2023, to brparl_get_bill.',
+      data: {
+        reason: 'identifier_format',
+        recovery: { hint: 'Use a bill citation in TYPE NUMBER/YEAR form, such as PL 2338/2023.' },
+      },
     },
   });
-  expect(wireText(result)).not.toContain('selector_conflict');
+  expect(wireText(result)).toContain('identifier_format');
+  expect(wireText(result)).toContain('TYPE NUMBER/YEAR');
   expect(http.calls).toHaveLength(0);
 });
 
@@ -140,5 +286,26 @@ it('keeps malformed vote ID syntax on the framework schema error path', async ()
     error: { code: -32602, data: { reason: 'invalid_arguments' } },
   });
   expect(wireText(result)).toContain('invalid_arguments');
+  expect(http.calls).toHaveLength(0);
+});
+
+it('keeps malformed date spelling and non-calendar speech dates on the schema error path', async () => {
+  const http = upstream();
+  const malformed = { start_date: '2025-1-1', end_date: '2025-02-01' };
+  for (const result of [
+    await runToolContract(searchBillsTool, malformed),
+    await runToolContract(searchVotesTool, malformed),
+    await runToolContract(searchSpeechesTool, { chamber: 'senado', ...malformed }),
+    await runToolContract(searchSpeechesTool, {
+      chamber: 'senado',
+      start_date: '2025-13-45',
+      end_date: '2026-01-01',
+    }),
+  ]) {
+    expect(result.structuredContent).toMatchObject({
+      error: { code: -32602, data: { reason: 'invalid_arguments' } },
+    });
+    expect(wireText(result)).toContain('invalid_arguments');
+  }
   expect(http.calls).toHaveLength(0);
 });

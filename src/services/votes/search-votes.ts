@@ -22,7 +22,7 @@ import { resolveBill } from '../bills/resolve-bill.js';
 import { isTransient, startOperation } from '../parliament-client.js';
 import { brasiliaDay, plusMonths } from '../shared/parliament-wire.js';
 import { camaraBillVotes, camaraDateVotes } from './camara-vote-search.js';
-import { senateVotes } from './vote-records.js';
+import { recordedSenateVote, senateVotes } from './vote-records.js';
 import { type VoteRow, voteSources } from './vote-row.js';
 
 interface VoteSearch {
@@ -45,6 +45,7 @@ function dateValue(value: string) {
   ) {
     throw validationError(
       'Pass real YYYY-MM-DD calendar days for start_date and end_date in brparl_search_votes.',
+      { reason: 'date_invalid' },
     );
   }
   return day;
@@ -77,7 +78,9 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const senatorText = input.senator_id?.trim();
   const senator = positiveId(senatorText);
   if (billText && !bill)
-    throw validationError('Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.');
+    throw validationError('Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.', {
+      reason: 'identifier_format',
+    });
   if (camaraBillId && (chamber === 'senado' || senator))
     throw validationError('Use Câmara scope without senator_id for a camara: bill selector.');
   if (bodyText && !bodyId)
@@ -87,22 +90,28 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   if (senatorText && !senator)
     throw validationError('Pass a positive Senado senator_id to brparl_search_votes.');
   if (Boolean(start) !== Boolean(end))
-    throw validationError('Pass start_date and end_date together to brparl_search_votes.');
+    throw validationError('Pass start_date and end_date together to brparl_search_votes.', {
+      reason: 'date_pair_required',
+    });
 
   const camaraSupported = chamber !== 'senado' && !senator;
   const senadoSupported = chamber !== 'camara' && !camaraBillId && (!bodyId || plenary);
   if (!camaraSupported && !senadoSupported)
     throw validationError(
       'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
+      { reason: 'filter_unsupported_for_chamber' },
     );
   if (start && end) {
     const first = dateValue(start);
     const last = dateValue(end);
     if (first > last)
-      throw validationError('Use start_date on or before end_date in brparl_search_votes.');
+      throw validationError('Use start_date on or before end_date in brparl_search_votes.', {
+        reason: 'date_invalid',
+      });
     if (senadoSupported && !bill && !senator && last > plusMonths(first, 12)) {
       throw validationError(
         'Use a range of at most one calendar year in brparl_search_votes for a date-only Senado search.',
+        { reason: 'date_window_exceeded' },
       );
     }
   }
@@ -201,14 +210,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
                   vote.row.associated_bill?.id === record.id ||
                   (legacy && vote.legacy === legacy)) &&
                 (!senator ||
-                  vote.members?.some(
-                    ({ row, known }) =>
-                      known &&
-                      row.id === senator &&
-                      row.position !== 'absent' &&
-                      row.position !== 'present_no_vote' &&
-                      row.position !== 'presiding',
-                  )),
+                  vote.members?.some(({ row }) => row.id === senator && recordedSenateVote(row))),
             )
             .toSorted(
               (a, b) =>

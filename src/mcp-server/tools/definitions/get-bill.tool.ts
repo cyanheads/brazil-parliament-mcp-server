@@ -27,7 +27,7 @@ export const getBillTool = tool('brparl_get_bill', {
       .string()
       .optional()
       .describe(
-        'Bill citation such as PL nº 2.338/2023 or an exact Câmara selector from bill search such as camara:2645231.',
+        'Bill citation such as PL 2338/2023 or PL2338/2023, or an exact Câmara selector from bill search such as camara:2645231. Use a space after a type containing digits.',
       ),
     include_related: z
       .boolean()
@@ -96,6 +96,13 @@ export const getBillTool = tool('brparl_get_bill', {
       ),
   },
   errors: [
+    {
+      reason: 'identifier_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The bill citation cannot be parsed.',
+      recovery: 'Use a bill citation in TYPE NUMBER/YEAR form, such as PL 2338/2023.',
+      thrownBy: 'service',
+    },
     {
       reason: 'selector_conflict',
       code: JsonRpcErrorCode.ValidationError,

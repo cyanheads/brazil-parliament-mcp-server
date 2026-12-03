@@ -2,15 +2,20 @@
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { votePositions } from '../../../services/reference/vote-positions.js';
-import { getVote, voteResultSchema } from '../../../services/votes/vote-detail.js';
-import { formatResult } from '../shared/page.js';
+import {
+  defaultVoteMemberLimit,
+  getVote,
+  maxVoteMemberLimit,
+  voteResultSchema,
+} from '../../../services/votes/vote-detail.js';
+import { formatResult, pageInputs } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
 /** Read a vote's published members, totals, affected bills, and leadership positions. */
 export const getVoteTool = tool('brparl_get_vote', {
   title: 'Get Brazilian Vote',
   description:
-    'Read one vote by its chamber-specific ID. Filter displayed members by party, state, or position. Counts cover the full published roll. Secret votes can show attendance and aggregate totals.',
+    'Read one vote by its chamber-specific ID. Filter members by party, state, or position and follow next_offset with the same filters to page the published rows. Tallies cover the full published roll. Secret votes can show attendance and aggregate totals.',
   annotations: {
     readOnlyHint: true,
     idempotentHint: true,
@@ -28,6 +33,10 @@ export const getVoteTool = tool('brparl_get_vote', {
       .enum(votePositions)
       .optional()
       .describe('Normalized member vote or attendance classification.'),
+    offset: pageInputs.offset.describe('Zero-based offset within the filtered member rows.'),
+    limit: pageInputs.limit.describe(
+      `Member rows per page. Defaults to ${defaultVoteMemberLimit} and caps at ${maxVoteMemberLimit}.`,
+    ),
   }),
   output: voteResultSchema,
   enrichment: {
@@ -35,7 +44,9 @@ export const getVoteTool = tool('brparl_get_vote', {
     notice: z
       .string()
       .optional()
-      .describe('Publication limitations, unavailable sections, or unrecognized vote codes.'),
+      .describe(
+        'Page limits, publication limitations, unavailable sections, or unrecognized vote codes.',
+      ),
   },
   errors: [
     {

@@ -246,12 +246,17 @@ export async function resolveBill(
   const explicit = camaraId ? 'camara' : selector.chamber;
   const parsed = requested ? parseBillIdentifier(requested) : undefined;
   const selectorConflict = requested ? Boolean(selector.chamber || idText) : !explicit || !id;
-  if (selectorConflict || (requested && !parsed && !camaraId)) {
+  if (selectorConflict) {
     throw validationError(
       'Pass identifier alone, such as PL 2338/2023, or pass chamber and a positive decimal id together to brparl_get_bill.',
-      selectorConflict ? { reason: 'selector_conflict' } : undefined,
+      { reason: 'selector_conflict' },
     );
   }
+  if (requested && !parsed && !camaraId)
+    throw validationError(
+      'Pass a bill identifier in TYPE NUMBER/YEAR form, such as PL 2338/2023, to brparl_get_bill.',
+      { reason: 'identifier_format' },
+    );
 
   const records: Partial<Record<Chamber, BillRecord>> = {};
   const trials = { camara: new Set<string>(), senado: new Set<string>() };

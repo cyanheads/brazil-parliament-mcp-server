@@ -96,15 +96,18 @@ export function parseBillNumber(value: string): BillNumber | undefined {
 
 /** Parse caller identifiers or a source identifier with a published stage suffix. */
 export function parseBillIdentifier(value: string, source = false): BillIdentifier | undefined {
+  // Without whitespace, the first ASCII digit starts the number. Digit-bearing siglas require a separator.
   const match =
-    /^(Projeto\s+de\s+Lei|\S+)\s+(?:(?:n[º°]|n\.º|no\.)\s*)?([0-9.]+(?:\s*-\s*[0-9]+)?)(?:\s*\/\s*|\s*,\s*de\s+)([0-9]{4})(.*)$/iu.exec(
+    /^(?:(Projeto\s+de\s+Lei|\S+)\s+(?:(?:n[º°]|n\.º|no\.)\s*)?|(\p{L}+(?:[.-]\p{L}+)*)(?=[0-9]))([0-9.]+(?:\s*-\s*[0-9]+)?)(?:\s*\/\s*|\s*,\s*de\s+)([0-9]{4})(.*)$/iu.exec(
       value.trim(),
     );
-  if (!match || (!source && match[4]) || (source && match[4] && !/^\s+(?:\(|-)/.test(match[4])))
-    return;
-  const type = /^projeto\s+de\s+lei$/i.test(match[1] ?? '') ? 'PL' : parseBillType(match[1] ?? '');
-  const number = parseBillNumber(match[2] ?? '');
-  const year = Number(match[3]);
+  if (!match) return;
+  const [, spacedType, compactType, billNumber, yearText, suffix] = match;
+  if (suffix && (!source || !/^\s+(?:\(|-)/.test(suffix))) return;
+  const sigla = spacedType ?? compactType ?? '';
+  const type = /^projeto\s+de\s+lei$/i.test(sigla) ? 'PL' : parseBillType(sigla);
+  const number = parseBillNumber(billNumber ?? '');
+  const year = Number(yearText);
   if (!type || !number || year < 1000) return;
   return {
     ...number,

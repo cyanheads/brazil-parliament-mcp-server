@@ -9,6 +9,7 @@ import {
   type VotePosition,
   votePositions,
 } from '../reference/vote-positions.js';
+import { fold } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { type VoteRow, type voteBillSchema, voteIdentity, voteSources } from './vote-row.js';
 
@@ -25,6 +26,10 @@ export const memberSchema = z.object({
   party: z.string().optional().describe('Published party at the vote.'),
   state: z.string().optional().describe('Published state abbreviation.'),
   position_code: z.string().describe('Published Portuguese vote or attendance code.'),
+  position_description: z
+    .string()
+    .optional()
+    .describe('Portuguese description published on an open Senado roll.'),
   position: z.enum(votePositions).describe('Normalized vote position.'),
 });
 export type VoteMember = z.infer<typeof memberSchema>;
@@ -123,6 +128,7 @@ const senateMember = z.object({
   siglaPartidoParlamentar: upstreamText,
   siglaUFParlamentar: upstreamText,
   siglaVotoParlamentar: text,
+  descricaoVotoParlamentar: upstreamText,
 });
 const senateWire = z.object({
   codigoSessao: upstreamId,
@@ -151,6 +157,21 @@ interface SenateVote {
   vote: string;
 }
 
+function isVotedMarker(code: string): boolean {
+  return fold(code.trim()) === 'VOTOU';
+}
+
+/** Determine whether a Senado member recorded a choice or the source marks them as having voted. */
+export function recordedSenateVote(row: VoteMember): boolean {
+  return (
+    row.position === 'yes' ||
+    row.position === 'no' ||
+    row.position === 'abstain' ||
+    row.position === 'obstruction' ||
+    isVotedMarker(row.position_code)
+  );
+}
+
 /** Keep known attendance codes when individual choices cannot be disclosed. */
 export function memberPosition(
   chamber: Chamber,
@@ -169,7 +190,7 @@ export function memberPosition(chamber: Chamber, code: string, attendanceOnly: b
     position !== 'absent' &&
     position !== 'present_no_vote' &&
     position !== 'presiding' &&
-    position !== 'other'
+    !isVotedMarker(code)
   )
     return;
   return {
@@ -208,6 +229,10 @@ function senateVote(raw: z.infer<typeof senateWire>): SenateVote {
           party: member.siglaPartidoParlamentar,
           state: member.siglaUFParlamentar,
           ...classified,
+          ...(secret === false &&
+            member.descricaoVotoParlamentar !== undefined && {
+              position_description: member.descricaoVotoParlamentar,
+            }),
         },
         known,
       },

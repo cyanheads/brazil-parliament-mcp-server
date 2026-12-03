@@ -56,6 +56,7 @@ function dateValue(value: string): Date {
   ) {
     throw validationError(
       'Use real YYYY-MM-DD calendar days for start_date and end_date in brparl_search_bills.',
+      { reason: 'date_invalid' },
     );
   }
   return date;
@@ -190,12 +191,16 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const camaraSupported = chamber !== 'senado' && !senateOnlyFilters;
   const senadoSupported = chamber !== 'camara' && !state;
   if (Boolean(start) !== Boolean(end))
-    throw validationError('Pass start_date and end_date together in brparl_search_bills.');
+    throw validationError('Pass start_date and end_date together in brparl_search_bills.', {
+      reason: 'date_pair_required',
+    });
   if (start && end) {
     const first = dateValue(start);
     const last = dateValue(end);
     if (first > last)
-      throw validationError('Start date must be on or before end date in brparl_search_bills.');
+      throw validationError('Start date must be on or before end date in brparl_search_bills.', {
+        reason: 'date_invalid',
+      });
     if (
       (camaraSupported && last > plusMonths(first, 3)) ||
       (senadoSupported && !year && !number && progress !== true && last > plusMonths(first, 12))
@@ -331,11 +336,19 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
       notices.push(
         'Check the law number and year, or remove additional filters to broaden the Senado search.',
       );
-    else if (authorId || subject)
+    else if (authorId || subject) {
       notices.push(
         'Check the author or subject code against the selected chamber, or remove a filter to broaden the search.',
       );
-    else notices.push(noResults);
+      if (chamber === 'camara' && camaraScope.activity_window_days)
+        notices.push(
+          'Câmara applied its default 30-day activity window. Use an identifier year or provide both start_date and end_date to search outside that window.',
+        );
+      if (chamber === 'senado' && progress === undefined && senateProgress)
+        notices.push(
+          'Senado searched bills in progress by default. Use in_progress: false for bills no longer in progress, or omit in_progress and use year or both start_date and end_date to search without a progress filter.',
+        );
+    } else notices.push(noResults);
   }
   if (camara?.items.length)
     notices.push('Call brparl_get_bill to read the recorded Câmara status.');

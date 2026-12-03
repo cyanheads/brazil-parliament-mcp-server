@@ -55,6 +55,28 @@ export const searchSpeechesTool = tool('brparl_search_speeches', {
   },
   errors: [
     {
+      reason: 'date_pair_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A required start_date or end_date is missing.',
+      recovery: 'Provide both start_date and end_date.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'date_invalid',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'start_date is after end_date.',
+      recovery: 'Use real YYYY-MM-DD dates with start_date on or before end_date.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'date_window_exceeded',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The speech window exceeds one month for Senado plenary speeches or one year for member speeches.',
+      recovery:
+        'Shorten the window to one month for Senado plenary speeches or one year for member speeches.',
+      thrownBy: 'service',
+    },
+    {
       reason: 'member_required',
       code: JsonRpcErrorCode.ValidationError,
       when: 'A Câmara speech search omits member_id.',

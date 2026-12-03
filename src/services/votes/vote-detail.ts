@@ -1,7 +1,7 @@
 /** @fileoverview Full roll counts, vote details, and leadership orientations. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
-import { type Chamber, coverageSchema } from '../../mcp-server/tools/shared/page.js';
+import { type Chamber, clampLimit, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { upstreamId, upstreamText } from '../bills/bill-record.js';
 import {
   camaraGet,
@@ -32,6 +32,8 @@ import {
 } from './vote-row.js';
 
 const count = z.int().nonnegative();
+export const defaultVoteMemberLimit = 25;
+export const maxVoteMemberLimit = 513;
 const orientationSchema = z.object({
   group: z.string().describe('Published party or bloc abbreviation or name.'),
   group_id: z.string().optional().describe('Published party or bloc identifier.'),
@@ -54,7 +56,7 @@ const detailSchema = voteRowSchema.extend({
   members: z
     .array(memberSchema.describe('One member and their published position or attendance.'))
     .optional()
-    .describe('Published member rows matching the supplied filters.'),
+    .describe('Requested page of published member rows matching the supplied filters.'),
   member_total: count
     .optional()
     .describe('Number of available member rows on the full public roll.'),
@@ -82,6 +84,12 @@ export const voteResultSchema = z.strictObject({
     .array(coverageSchema.describe('Exact lookup coverage for the requested chamber.'))
     .describe('Lookup coverage for the selected chamber.'),
   vote: detailSchema.optional().describe('Vote and its available roll details.'),
+  next_offset: count
+    .nullable()
+    .optional()
+    .describe(
+      'Next offset with the same member filters, or null when exhausted. Present only for a published member section.',
+    ),
   guidance: z.string().optional().describe('How to find the correct ID when the vote is absent.'),
 });
 type VoteResult = z.infer<typeof voteResultSchema>;
@@ -134,9 +142,14 @@ interface MemberFilters {
   state?: string | undefined;
 }
 
+interface MemberPage extends MemberFilters {
+  limit: number;
+  offset: number;
+}
+
 function publishedRoll(
   members: { row: VoteMember; known: boolean }[],
-  input: MemberFilters,
+  input: MemberPage,
   includeTally: boolean,
 ) {
   const tally: Record<VotePosition, number> = {
@@ -161,23 +174,31 @@ function publishedRoll(
     if (input.position && row.position !== input.position) continue;
     kept.push(row);
   }
+  const end = input.offset + input.limit;
   return {
     roll: {
-      members: kept,
+      members: kept.slice(input.offset, end),
       member_total: members.length,
       filtered_member_total: kept.length,
       ...(includeTally && { counted_tallies: tally }),
     },
+    nextOffset: end < kept.length ? end : null,
     hasUnknown,
   };
 }
 
-function found(chamber: Chamber, vote: Detail | undefined, sources: string[]): VoteResult {
+function found(
+  chamber: Chamber,
+  vote: Detail | undefined,
+  sources: string[],
+  nextOffset?: number | null,
+): VoteResult {
   return {
     found: vote !== undefined,
     sources,
     coverage: [{ chamber, status: 'ok', total: vote ? 1 : 0 }],
     ...(vote ? { vote } : { guidance: missing }),
+    ...(nextOffset !== undefined && { next_offset: nextOffset }),
   };
 }
 
@@ -204,7 +225,7 @@ async function camaraDetail(
   ctx: Context,
   signal: AbortSignal,
   id: string,
-  filters: MemberFilters,
+  filters: MemberPage,
   notices: string[],
 ) {
   const path = `/votacoes/${id}`;
@@ -286,6 +307,7 @@ async function camaraDetail(
       ],
     },
     [source, `${source}/votos`, `${source}/orientacoes`],
+    roll?.nextOffset,
   );
 }
 
@@ -294,7 +316,7 @@ async function senateDetail(
   signal: AbortSignal,
   session: string,
   id: string,
-  filters: MemberFilters,
+  filters: MemberPage,
   notices: string[],
 ) {
   const source = `${voteSources.senado}?codigoSessao=${session}`;
@@ -374,13 +396,19 @@ async function senateDetail(
       ],
     },
     sources,
+    roll?.nextOffset,
   );
 }
 
-/** Retrieves one exact vote and applies member filters only after counting the roll. */
+/** Retrieves one exact vote and filters and pages members after counting the public roll. */
 export async function getVote(
   ctx: Context,
-  input: MemberFilters & { chamber: Chamber; id: string },
+  input: MemberFilters & {
+    chamber: Chamber;
+    id: string;
+    limit?: number | undefined;
+    offset?: number | undefined;
+  },
 ) {
   const identity = voteIdentity(input.chamber, input.id);
   if (!identity) {
@@ -390,11 +418,13 @@ export async function getVote(
     );
   }
   const signal = startOperation(ctx);
-  const notices: string[] = [];
+  const { limit, notice } = clampLimit(input.limit, defaultVoteMemberLimit, maxVoteMemberLimit);
+  const page = { ...input, limit, offset: input.offset ?? 0 };
+  const notices = notice ? [notice] : [];
   const result =
     input.chamber === 'camara'
-      ? await camaraDetail(ctx, signal, identity.id, input, notices)
-      : await senateDetail(ctx, signal, identity.first, identity.id, input, notices);
+      ? await camaraDetail(ctx, signal, identity.id, page, notices)
+      : await senateDetail(ctx, signal, identity.first, identity.id, page, notices);
   const unavailable = result.vote?.section_coverage
     .filter(({ status }) => status === 'unavailable')
     .map(({ section }) => section);
