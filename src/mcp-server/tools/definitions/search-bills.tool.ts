@@ -75,6 +75,35 @@ export const searchBillsTool = tool('brparl_search_bills', {
   },
   errors: [
     {
+      reason: 'number_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The bill number is malformed.',
+      recovery:
+        'Use a positive bill number such as 2338 or 2.338, or a Senado reissue such as 2163-41.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'type_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The bill type abbreviation is malformed.',
+      recovery: 'Use a bill type such as PL or call brparl_list_reference with topic=bill_types.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'state_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The author state is not a Brazilian UF abbreviation.',
+      recovery: 'Use a Brazilian UF abbreviation such as SP for author_state.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'norm_number_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The generated law number is malformed.',
+      recovery: 'Use a positive law number such as 14133 or 14.133 for norm_number.',
+      thrownBy: 'service',
+    },
+    {
       reason: 'date_pair_required',
       code: JsonRpcErrorCode.ValidationError,
       when: 'A required start_date or end_date is missing.',

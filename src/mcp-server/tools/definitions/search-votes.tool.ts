@@ -11,7 +11,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 export const searchVotesTool = tool('brparl_search_votes', {
   title: 'Search Brazilian Votes',
   description:
-    'Find votes by date range, bill identifier, Câmara body, or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the full published roll and leadership orientations.',
+    'Find votes by date range, bill identifier, Câmara body, or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
   annotations: {
     readOnlyHint: true,
     idempotentHint: true,
@@ -85,7 +85,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
     {
       reason: 'filter_unsupported_for_chamber',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'No selected chamber supports all requested filters. Numeric body requires Câmara and senator_id requires Senado.',
+      when: 'No selected chamber supports all requested filters. Numeric body and camara: bill selectors require Câmara, and senator_id requires Senado.',
       recovery:
         'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
       thrownBy: 'service',

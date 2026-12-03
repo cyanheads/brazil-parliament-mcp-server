@@ -82,7 +82,12 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       reason: 'identifier_format',
     });
   if (camaraBillId && (chamber === 'senado' || senator))
-    throw validationError('Use Câmara scope without senator_id for a camara: bill selector.');
+    throw validationError('Use Câmara scope without senator_id for a camara: bill selector.', {
+      reason: 'filter_unsupported_for_chamber',
+      recovery: {
+        hint: 'Use Câmara scope and omit senator_id when passing a camara: bill selector.',
+      },
+    });
   if (bodyText && !bodyId)
     throw validationError('Pass body=plenary or a Câmara body ID to brparl_search_votes.', {
       reason: 'body_format',

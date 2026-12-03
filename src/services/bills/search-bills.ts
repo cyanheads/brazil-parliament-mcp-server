@@ -141,14 +141,18 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   if (numberText && !number)
     throw validationError(
       'Use a positive decimal number or a Senado number with a reissue sequence, such as 2163-41, in brparl_search_bills.',
+      { reason: 'number_format' },
     );
   if (typeText && !type)
-    throw validationError('Use a bill type abbreviation in brparl_search_bills.');
+    throw validationError('Use a bill type abbreviation in brparl_search_bills.', {
+      reason: 'type_format',
+    });
   if ((authorIdText && !authorId) || (subjectText && !subject))
     throw validationError('Use a positive decimal author_id or subject in brparl_search_bills.');
   if (normText && !normNumber)
     throw validationError(
       'Use a positive norm_number such as 14133 or 14.133 in brparl_search_bills.',
+      { reason: 'norm_number_format' },
     );
   if (chamber === 'both' && (authorId || subject))
     throw validationError(
@@ -163,6 +167,7 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   ) {
     throw validationError(
       'Use a Brazilian UF abbreviation for author_state in brparl_search_bills.',
+      { reason: 'state_format' },
     );
   }
   if (chamber === 'camara' && progress !== undefined)

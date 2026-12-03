@@ -395,6 +395,45 @@ it.each(['23.38', '2..338', '0.000', '14133-2'])(
 );
 
 it.each([
+  [{ number: '0' }, 'number_format', 'Use a positive decimal number', 'such as 2163-41'],
+  [{ type: 'bad type' }, 'type_format', 'Use a bill type abbreviation', 'topic=bill_types'],
+  [{ author_state: 'XX' }, 'state_format', 'Use a Brazilian UF abbreviation', 'such as SP'],
+  [{ norm_number: '14.13' }, 'norm_number_format', 'Use a positive norm_number', '14133 or 14.133'],
+] as const)(
+  'publishes a matching runtime reason and recovery for %j',
+  async (input, reason, message, recovery) => {
+    const mock = upstream();
+    const result = await runToolContract(searchBillsTool, input);
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: {
+          code: -32007,
+          message: expect.stringContaining(message),
+          data: { reason, recovery: { hint: expect.stringContaining(recovery) } },
+        },
+      },
+    });
+    const rendered = wireText(result);
+    expect(rendered).toContain(reason);
+    expect(rendered).toContain(recovery);
+    expect(mock.calls).toHaveLength(0);
+  },
+);
+
+it.each([{ author_id: 'abc' }, { subject: 'abc' }] as const)(
+  'rejects malformed decimal input at the schema for %j',
+  async (input) => {
+    const mock = upstream();
+    const result = await runToolContract(searchBillsTool, input);
+    expect(result.structuredContent).toMatchObject({
+      error: { code: -32602, data: { reason: 'invalid_arguments' } },
+    });
+    expect(mock.calls).toHaveLength(0);
+  },
+);
+
+it.each([
   { chamber: 'camara', norm_year: 2021 },
   { author_state: 'SP', norm_number: '14133' },
   { chamber: 'camara', norm_number: '14133', author_id: '25' },

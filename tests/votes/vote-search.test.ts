@@ -299,3 +299,51 @@ it.each([
     expect(http.calls).toHaveLength(0);
   },
 );
+
+it('keeps the existing vote filter recovery when Câmara is selected with a senator', async () => {
+  const http = upstream();
+  const hint =
+    'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.';
+  const result = await runToolContract(searchVotesTool, { chamber: 'camara', senator_id: '5012' });
+  expect(result.structuredContent).toMatchObject({
+    error: { code: -32007, data: { reason: 'filter_unsupported_for_chamber', recovery: { hint } } },
+  });
+  expect(wireText(result)).toContain(hint);
+  expect(http.calls).toHaveLength(0);
+});
+
+it('advertises how to page a vote roll from the search result', () => {
+  expect(searchVotesTool.description).toContain('leadership orientations');
+  expect(searchVotesTool.description).toContain('next_offset as offset with the same filters');
+  expect(searchVotesTool.description).not.toContain('full published roll');
+});
+
+it.each([{ chamber: 'senado' }, { senator_id: '5012' }] as const)(
+  'publishes selector-specific recovery before any fetch for %j',
+  async (input) => {
+    const http = upstream();
+    const hint = 'Use Câmara scope and omit senator_id when passing a camara: bill selector.';
+    const result = await runToolContract(searchVotesTool, { ...input, bill: 'camara:2487262' });
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: {
+          code: -32007,
+          message: 'Use Câmara scope without senator_id for a camara: bill selector.',
+          data: { reason: 'filter_unsupported_for_chamber', recovery: { hint } },
+        },
+      },
+    });
+    expect(wireText(result)).toContain(hint);
+    expect(http.calls).toHaveLength(0);
+  },
+);
+
+it('rejects a malformed senator ID in the schema', async () => {
+  const http = upstream();
+  const result = await runToolContract(searchVotesTool, { senator_id: 'abc' });
+  expect(result.structuredContent).toMatchObject({
+    error: { code: -32602, data: { reason: 'invalid_arguments' } },
+  });
+  expect(http.calls).toHaveLength(0);
+});
