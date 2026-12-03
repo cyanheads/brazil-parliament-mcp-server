@@ -55,7 +55,7 @@ const stepSchema = z
   .describe('An original procedural step.');
 const deliberationSchema = z.object({
   label: z.string().describe('Published deliberation description.'),
-  code: z.string().optional().describe('Published deliberation or situation code.'),
+  code: z.string().optional().describe('Published deliberation code.'),
   date: z.string().optional().describe('Date or timestamp of the deliberation.'),
 });
 export const matchSchema = z.object({
@@ -76,9 +76,11 @@ export const stageSchema = billRowSchema
     keywords: z.string().optional().describe('Original indexing terms.'),
     authors: z.array(authorSchema).describe('Published authors in source order.'),
     regime: z.string().optional().describe('Published procedural regime.'),
-    deliberation: deliberationSchema
+    appreciation: z
+      .string()
       .optional()
-      .describe('Published deliberation or recorded Câmara action.'),
+      .describe('Câmara appreciation regime identifying which body decides the bill.'),
+    deliberation: deliberationSchema.optional().describe('Published Senado deliberation.'),
     full_text_url: z.string().optional().describe('Published full text URL.'),
     related_bills: z
       .array(relatedSchema)

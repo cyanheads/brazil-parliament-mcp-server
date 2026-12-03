@@ -103,7 +103,6 @@ async function camaraStage(
   ]);
   const raw = record.detail;
   const status = raw.statusProposicao;
-  const label = status?.apreciacao ?? status?.descricaoTramitacao;
   const latest = steps && sortSteps(steps)[0];
   return {
     ...record.row,
@@ -111,10 +110,10 @@ async function camaraStage(
     explanation: raw.ementaDetalhada,
     keywords: raw.keywords,
     regime: status?.regime,
+    ...(status?.apreciacao === undefined ? {} : { appreciation: status.apreciacao }),
     full_text_url: raw.urlInteiroTeor,
     situation: status?.descricaoSituacao,
     situation_date: status?.dataHora,
-    deliberation: label ? { label, code: status?.codSituacao, date: status?.dataHora } : undefined,
     last_chamber_step:
       status?.codSituacao === '926' ||
       isSenadoRemittance(

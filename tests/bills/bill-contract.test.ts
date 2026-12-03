@@ -324,7 +324,15 @@ it('resolves published Câmara aliases, records remittance, and caps the complet
     route(c, { dados: [deputyBill] }, { total: 1, query: { numero: '7' } }),
     route(c, { dados: [] }, { total: 0, query: { numero: '8' } }),
     route(c, { dados: [] }, { total: 0, query: { numero: '9' } }),
-    route(`${c}/31`, { dados: { ...deputyBill, statusProposicao: { codSituacao: 926 } } }),
+    route(`${c}/31`, {
+      dados: {
+        ...deputyBill,
+        statusProposicao: {
+          codSituacao: 926,
+          apreciacao: 'Proposição Sujeita à Apreciação do Plenário',
+        },
+      },
+    }),
     route(`${c}/31/autores`, { dados: [{ nome: 'Autoria sintética', tipo: 'Relatoria' }] }),
     route(`${c}/31/relacionadas`, { dados: [] }),
     route(`${c}/31/tramitacoes`, { dados: history }),
@@ -344,6 +352,7 @@ it('resolves published Câmara aliases, records remittance, and caps the complet
         {
           id: '31',
           last_chamber_step: true,
+          appreciation: 'Proposição Sujeita à Apreciação do Plenário',
           history_total: 101,
           history_limit: 100,
           next_history_offset: 100,
@@ -352,6 +361,7 @@ it('resolves published Câmara aliases, records remittance, and caps the complet
         },
         {
           id: '51',
+          deliberation: { label: 'Aprovada', code: 'APR' },
           history_total: 2,
           steps: [
             { id: '2', description: 'Aprovação' },
@@ -359,11 +369,15 @@ it('resolves published Câmara aliases, records remittance, and caps the complet
           ],
         },
       ],
-      subsequent_disposition: { situation: 'Aprovada' },
+      subsequent_disposition: {
+        situation: 'Aprovada',
+        deliberation: { label: 'Aprovada', code: 'APR' },
+      },
       notice: expect.stringContaining('capped at 100'),
     },
     [
       'Autoria sintética',
+      'Proposição Sujeita à Apreciação do Plenário',
       'Aprovação',
       'has_more',
       'capped at 100',
@@ -371,6 +385,7 @@ it('resolves published Câmara aliases, records remittance, and caps the complet
     ],
   );
   expect(result.structuredContent).toHaveProperty('stages.0.steps.length', 100);
+  expect(result.structuredContent).not.toHaveProperty('stages.0.deliberation');
   expect(result.structuredContent).toHaveProperty('stages.0.steps.99.sequence', '2');
   const pastEnd = await runToolContract(getBillTool, {
     chamber: 'senado',
@@ -382,9 +397,44 @@ it('resolves published Câmara aliases, records remittance, and caps the complet
     '101',
     '[]',
   ]);
+  expect(pastEnd.structuredContent).toHaveProperty(
+    'stages.0.appreciation',
+    'Proposição Sujeita à Apreciação do Plenário',
+  );
   const requests = http.calls.map(({ request }) => request.url);
   expect(requests.some((url) => url.includes('numero=8'))).toBe(true);
   expect(requests.some((url) => /numero=99|\/processo\/700/u.test(url))).toBe(false);
+});
+
+it('does not turn a Câmara procedural action into appreciation or a decision', async () => {
+  const action = 'Notificação de Apensação';
+  const status = {
+    dataHora: '2042-02-20T12:00:00',
+    descricaoSituacao: 'Aguardando Parecer',
+    descricaoTramitacao: action,
+    codSituacao: 915,
+  };
+  upstream(
+    route(`${c}/31`, { dados: { ...deputyBill, statusProposicao: status } }),
+    route(s, [], { query: { sigla: 'PL', numero: '7', ano: '2042' } }),
+    route(`${c}/31/autores`, { dados: [] }),
+    route(`${c}/31/tramitacoes`, { dados: [status] }),
+  );
+  const result = await runToolContract(getBillTool, {
+    chamber: 'camara',
+    id: '31',
+    include_related: false,
+  });
+  const rendered = success(
+    result,
+    {
+      stages: [{ situation: 'Aguardando Parecer', steps: [{ action, situation_code: '915' }] }],
+    },
+    [action, 'Aguardando Parecer'],
+  );
+  expect(result.structuredContent).not.toHaveProperty('stages.0.appreciation');
+  expect(result.structuredContent).not.toHaveProperty('stages.0.deliberation');
+  expect(rendered).not.toContain('deliberation');
 });
 
 it('normalizes the input tuple and distinguishes an empty history from a missing stage', async () => {

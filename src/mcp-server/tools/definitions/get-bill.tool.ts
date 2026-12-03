@@ -16,7 +16,7 @@ const chamber = z.enum(['camara', 'senado']);
 export const getBillTool = tool('brparl_get_bill', {
   title: 'Get Brazilian Bill',
   description:
-    'Read recorded steps, authors, deliberation and disposition of a Brazilian bill across identifiable chamber stages. Pass identifier alone or a chamber and ID from brparl_search_bills. Set include_related to false to omit relationship lists while paging through history. For recorded roll calls, call brparl_search_votes with the bill identifier.',
+    'Read recorded steps, authors, the Câmara appreciation regime, and Senado deliberation and disposition for a Brazilian bill across identifiable chamber stages. Pass identifier alone or a chamber and ID from brparl_search_bills. Set include_related to false to omit relationship lists while paging through history. For recorded roll calls, call brparl_search_votes with the bill identifier.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.strictObject({
     chamber: chamber.optional().describe('Chamber for a chamber-specific bill ID.'),
