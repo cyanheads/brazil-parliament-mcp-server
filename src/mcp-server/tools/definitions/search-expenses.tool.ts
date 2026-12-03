@@ -18,6 +18,20 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 
 const amount = z.string().describe('Amount in BRL with two decimal places.');
 const count = z.number().int().describe('Number of receipts in this group.');
+const totalsByType = z
+  .array(
+    z
+      .object({
+        type: z
+          .string()
+          .nullable()
+          .describe('Published expense class or null for unclassified receipts.'),
+        count,
+        amount,
+      })
+      .describe('One spending category.'),
+  )
+  .describe('All expense-category totals for the complete query.');
 const supplierPattern =
   /^(?:\d{11}|\d{14}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/;
 
@@ -61,20 +75,17 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     .omit({ notice: true })
     .extend({
       grand_total: amount,
-      totals_by_type: z
-        .array(
-          z
-            .object({
-              type: z
-                .string()
-                .nullable()
-                .describe('Published expense class or null for unclassified receipts.'),
-              count,
-              amount,
-            })
-            .describe('One spending category.'),
-        )
-        .describe('All expense-category totals for the complete query.'),
+      totals_by_type: totalsByType,
+      computed_totals: z
+        .object({
+          basis: z.literal('gross_minus_disallowed').describe('Gross less disallowed per receipt.'),
+          grand_total: amount,
+          totals_by_type: totalsByType,
+        })
+        .optional()
+        .describe(
+          'Formula-based Câmara totals for the complete query when a possible sign discrepancy is detected.',
+        ),
       totals_by_supplier: z
         .array(
           z
@@ -130,12 +141,14 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     const supplier = input.supplier_id?.replace(/\D/g, '');
     let ledger: Awaited<ReturnType<typeof senateLedger>>;
     let published: Awaited<ReturnType<typeof senateTotals>>;
+    let computedTotals: Awaited<ReturnType<typeof camaraLedger>>['computedTotals'];
     if (input.chamber === 'camara') {
       const result = await camaraLedger(ctx, member, input.year, input.month, supplier, signal);
       ledger = result.ledger;
-      if (result.possibleSignDiscrepancy)
+      computedTotals = result.computedTotals;
+      if (computedTotals)
         notices.push(
-          'Câmara receipts show possible sign discrepancies. Totals use the API’s reported amounts.',
+          'Câmara receipts show possible sign discrepancies. Signed totals use the API’s reported amounts. Computed totals sum gross less disallowed across all matching receipts.',
         );
       sources.push(`${camaraBase}/deputados/${member}/despesas`);
       if (input.year === undefined) scope.window = 'last six months';
@@ -174,6 +187,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     if (notices.length) ctx.enrich.notice(notices.join(' '));
     return {
       ...ledger,
+      ...(computedTotals && { computed_totals: computedTotals }),
       items: ledger.items.slice(offset, offset + limit),
       offset,
       limit,

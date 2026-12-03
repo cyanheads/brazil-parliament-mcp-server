@@ -7,7 +7,7 @@ import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { camaraPages } from '../shared/camara-pages.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { brl, brlCents, type ExpenseRow, publicSupplierId, receiptUrl } from './expense-row.js';
-import { quotaLedger } from './quota-ledger.js';
+import { computedQuotaTotals, quotaLedger } from './quota-ledger.js';
 
 const documentNumber = z.union([z.string(), z.number()]).nullish();
 const receipt = z.object({
@@ -50,6 +50,7 @@ function decodeReceipt(data: unknown) {
   return {
     row,
     supplierKey: s.cnpjCpfFornecedor || JSON.stringify(['supplier', s.nomeFornecedor]),
+    computedCents: brlCents(row.gross_amount) - brlCents(row.disallowed_amount),
   };
 }
 
@@ -83,10 +84,16 @@ export function camaraLedger(
       );
       // A sign reversal is a warning signal. The published net can also represent a credit.
       const possibleSignDiscrepancy = items.some(
-        ({ row: { net_amount: net, gross_amount: gross, disallowed_amount: disallowed } }) =>
-          net !== '0.00' && brlCents(net) === brlCents(disallowed) - brlCents(gross),
+        ({ row, computedCents }) =>
+          row.net_amount !== '0.00' && brlCents(row.net_amount) === -computedCents,
       );
-      return { data: { ledger: quotaLedger(items), possibleSignDiscrepancy }, headers };
+      return {
+        data: {
+          ledger: quotaLedger(items),
+          computedTotals: possibleSignDiscrepancy ? computedQuotaTotals(items) : undefined,
+        },
+        headers,
+      };
     },
     { bypass },
   );

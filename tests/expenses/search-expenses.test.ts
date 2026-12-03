@@ -65,6 +65,8 @@ it('aggregates all filtered pages in exact cents before applying the requested c
     ],
   });
   expect(page.text).toContain('"10.21"');
+  expect(page.data).not.toHaveProperty('computed_totals');
+  expect(page.text).not.toContain('computed_totals');
   expect(page.text).toContain('Câmara dos Deputados');
   expect(page.text).toContain('capped at 100');
   expect(page.text).toContain(' null ');
@@ -237,6 +239,8 @@ it('reuses the redacted annual Senado file across members and publishes separate
   expect(second.text).not.toContain('senado_yearly_totals');
   const empty = success(await runToolContract(searchExpensesTool, { ...query, member_id: '9012' }));
   expect(empty.data).toMatchObject({ items: [], total: 0, grand_total: '0.00' });
+  expect(first.data).not.toHaveProperty('computed_totals');
+  expect(empty.data).not.toHaveProperty('computed_totals');
   expect(empty.text).toContain('brparl_search_members');
   const context = createMockContext();
   const cached = await senateYear(context, 2018, context.signal);
@@ -263,9 +267,27 @@ it('preserves a genuine negative Câmara credit and a zero net without a sign no
     items: [{ amount: '-12.34' }, { amount: '0.00' }],
   });
   expect(result.data).not.toHaveProperty('notice');
+  expect(result.data).not.toHaveProperty('computed_totals');
   expect(result.text).toContain('"-12.34"');
   expect(result.text).not.toContain('sign discrepancies');
 });
+
+it.each(['valorDocumento', 'valorGlosa', 'valorLiquido'] as const)(
+  'rejects a Câmara receipt without %s',
+  async (field) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ dados: [{ ...receipt, [field]: undefined }] }));
+    const result = await runToolContract(searchExpensesTool, {
+      ...member,
+      member_id: '9024',
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: JsonRpcErrorCode.ServiceUnavailable } },
+      content: [{ type: 'text', text: expect.stringContaining('unrecognized CEAP receipt') }],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  },
+);
 
 it('provides Senate filter recovery on both wire surfaces before any network call', async () => {
   const result = await runToolContract(searchExpensesTool, {
@@ -382,34 +404,71 @@ it('flags a possible Câmara sign discrepancy beyond the requested page even whe
           dados: Array.from({ length: 100 }, () => receipt),
           links: [{ rel: 'next', href: next }],
         },
-        { headers: { 'x-total-count': '101' } },
+        { headers: { 'x-total-count': '103' } },
       ),
     )
     .mockResolvedValueOnce(
       Response.json(
         {
-          dados: [{ ...receipt, valorLiquido: -0.1 }],
+          dados: [
+            { ...receipt, tipoDespesa: 'Papel', valorLiquido: -0.1 },
+            {
+              ...receipt,
+              tipoDespesa: 'Papel',
+              valorDocumento: -1,
+              valorGlosa: 0,
+              valorLiquido: -1,
+            },
+            { ...receipt, valorLiquido: 0.21 },
+          ],
         },
-        { headers: { 'x-total-count': '101' } },
+        { headers: { 'x-total-count': '103' } },
       ),
     );
   const input = { ...member, member_id: id, limit: 1 };
+  const computedTotals = {
+    basis: 'gross_minus_disallowed',
+    grand_total: '9.20',
+    totals_by_type: [
+      { type: null, count: 101, amount: '10.10' },
+      { type: 'Papel', count: 2, amount: '-0.90' },
+    ],
+  };
   const first = success(await runToolContract(searchExpensesTool, input));
   expect(first.data).toMatchObject({
-    total: 101,
+    total: 103,
     next_offset: 1,
-    grand_total: '9.90',
+    grand_total: '9.11',
+    totals_by_type: [
+      { type: null, count: 101, amount: '10.21' },
+      { type: 'Papel', count: 2, amount: '-1.10' },
+    ],
+    totals_by_supplier: [{ supplier: receipt.nomeFornecedor, count: 103, amount: '9.11' }],
+    computed_totals: computedTotals,
     items: [{ amount: '0.10' }],
-    notice: expect.stringContaining('possible sign discrepancies'),
+    notice: expect.stringContaining('gross less disallowed'),
   });
   expect(first.text).toContain('possible sign discrepancies');
   expect(first.text).toContain('API’s reported amounts');
+  expect(first.text).toContain('computed_totals');
+  expect(first.text).toContain('gross_minus_disallowed');
+  expect(first.text).toContain('"10.10"');
+  expect(first.text).toContain('"-0.90"');
+  expect(first.text).toContain('"9.20"');
+  expect(first.text).toContain('gross less disallowed');
   const last = success(await runToolContract(searchExpensesTool, { ...input, offset: 100 }));
   expect(last.data).toMatchObject({
-    grand_total: '9.90',
+    grand_total: '9.11',
+    computed_totals: computedTotals,
     items: [{ amount: '-0.10', net_amount: '-0.10' }],
     notice: expect.stringContaining('possible sign discrepancies'),
   });
   expect(last.text).toContain('"-0.10"');
+  const past = success(await runToolContract(searchExpensesTool, { ...input, offset: 103 }));
+  expect(past.data).toMatchObject({
+    items: [],
+    computed_totals: computedTotals,
+    next_offset: null,
+  });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
