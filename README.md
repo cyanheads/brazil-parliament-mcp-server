@@ -13,9 +13,15 @@
 
 <div align="center">
 
-[![Install in Claude Desktop](https://img.shields.io/badge/Install_in-Claude_Desktop-D97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://github.com/cyanheads/brazil-parliament-mcp-server/releases/latest/download/brazil-parliament-mcp-server.mcpb) [![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=brazil-parliament-mcp-server&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBjeWFuaGVhZHMvYnJhemlsLXBhcmxpYW1lbnQtbWNwLXNlcnZlciJdfQ==) [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=for-the-badge&logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode:mcp/install?%7B%22name%22%3A%22brazil-parliament-mcp-server%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40cyanheads%2Fbrazil-parliament-mcp-server%22%5D%7D)
+[![Install in Claude Desktop](https://img.shields.io/badge/Install_in-Claude_Desktop-D97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://github.com/cyanheads/brazil-parliament-mcp-server/releases/latest/download/brazil-parliament-mcp-server.mcpb) [![Install in Codex](https://img.shields.io/badge/Install_in-Codex-000000?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU%2BT3BlbkFJPC90aXRsZT48cGF0aCBmaWxsPSJ3aGl0ZSIgZD0iTTIyLjI4MTkgOS44MjExYTUuOTg0NyA1Ljk4NDcgMCAwIDAtLjUxNTctNC45MTA4IDYuMDQ2MiA2LjA0NjIgMCAwIDAtNi41MDk4LTIuOUE2LjA2NTEgNi4wNjUxIDAgMCAwIDQuOTgwNyA0LjE4MThhNS45ODQ3IDUuOTg0NyAwIDAgMC0zLjk5NzcgMi45IDYuMDQ2MiA2LjA0NjIgMCAwIDAgLjc0MjcgNy4wOTY2IDUuOTggNS45OCAwIDAgMCAuNTExIDQuOTEwNyA2LjA1MSA2LjA1MSAwIDAgMCA2LjUxNDYgMi45MDAxQTUuOTg0NyA1Ljk4NDcgMCAwIDAgMTMuMjU5OSAyNGE2LjA1NTcgNi4wNTU3IDAgMCAwIDUuNzcxOC00LjIwNTggNS45ODk0IDUuOTg5NCAwIDAgMCAzLjk5NzctMi45MDAxIDYuMDU1NyA2LjA1NTcgMCAwIDAtLjc0NzUtNy4wNzI5em0tOS4wMjIgMTIuNjA4MWE0LjQ3NTUgNC40NzU1IDAgMCAxLTIuODc2NC0xLjA0MDhsLjE0MTktLjA4MDQgNC43NzgzLTIuNzU4MmEuNzk0OC43OTQ4IDAgMCAwIC4zOTI3LS42ODEzdi02LjczNjlsMi4wMiAxLjE2ODZhLjA3MS4wNzEgMCAwIDEgLjAzOC4wNTJ2NS41ODI2YTQuNTA0IDQuNTA0IDAgMCAxLTQuNDk0NSA0LjQ5NDR6bS05LjY2MDctNC4xMjU0YTQuNDcwOCA0LjQ3MDggMCAwIDEtLjUzNDYtMy4wMTM3bC4xNDIuMDg1MiA0Ljc4MyAyLjc1ODJhLjc3MTIuNzcxMiAwIDAgMCAuNzgwNiAwbDUuODQyOC0zLjM2ODV2Mi4zMzI0YS4wODA0LjA4MDQgMCAwIDEtLjAzMzIuMDYxNUw5Ljc0IDE5Ljk1MDJhNC40OTkyIDQuNDk5MiAwIDAgMS02LjE0MDgtMS42NDY0ek0yLjM0MDggNy44OTU2YTQuNDg1IDQuNDg1IDAgMCAxIDIuMzY1NS0xLjk3MjhWMTEuNmEuNzY2NC43NjY0IDAgMCAwIC4zODc5LjY3NjVsNS44MTQ0IDMuMzU0My0yLjAyMDEgMS4xNjg1YS4wNzU3LjA3NTcgMCAwIDEtLjA3MSAwbC00LjgzMDMtMi43ODY1QTQuNTA0IDQuNTA0IDAgMCAxIDIuMzQwOCA3Ljg3MnptMTYuNTk2MyAzLjg1NThMMTMuMTAzOCA4LjM2NCAxNS4xMTkyIDcuMmEuMDc1Ny4wNzU3IDAgMCAxIC4wNzEgMGw0LjgzMDMgMi43OTEzYTQuNDk0NCA0LjQ5NDQgMCAwIDEtLjY3NjUgOC4xMDQydi01LjY3NzJhLjc5Ljc5IDAgMCAwLS40MDctLjY2N3ptMi4wMTA3LTMuMDIzMWwtLjE0Mi0uMDg1Mi00Ljc3MzUtMi43ODE4YS43NzU5Ljc3NTkgMCAwIDAtLjc4NTQgMEw5LjQwOSA5LjIyOTdWNi44OTc0YS4wNjYyLjA2NjIgMCAwIDEgLjAyODQtLjA2MTVsNC44MzAzLTIuNzg2NmE0LjQ5OTIgNC40OTkyIDAgMCAxIDYuNjgwMiA0LjY2ek04LjMwNjUgMTIuODYzbC0yLjAyLTEuMTYzOGEuMDgwNC4wODA0IDAgMCAxLS4wMzgtLjA1NjdWNi4wNzQyYTQuNDk5MiA0LjQ5OTIgMCAwIDEgNy4zNzU3LTMuNDUzN2wtLjE0Mi4wODA1TDguNzA0IDUuNDU5YS43OTQ4Ljc5NDggMCAwIDAtLjM5MjcuNjgxM3ptMS4wOTc2LTIuMzY1NGwyLjYwMi0xLjQ5OTggMi42MDY5IDEuNDk5OHYyLjk5OTRsLTIuNTk3NCAxLjQ5OTctMi42MDY3LTEuNDk5N1oiLz48L3N2Zz4%3D)](https://developers.openai.com/codex/mcp) [![Install in GitHub Copilot](https://img.shields.io/badge/Install_in-GitHub_Copilot-000000?style=for-the-badge&logo=githubcopilot&logoColor=white)](https://vscode.dev/redirect?url=vscode:mcp/install?%7B%22name%22%3A%22brazil-parliament-mcp-server%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40cyanheads%2Fbrazil-parliament-mcp-server%22%5D%7D)
 
 [![Framework](https://img.shields.io/badge/Built%20on-@cyanheads/mcp--ts--core-67E8F9?style=flat-square)](https://www.npmjs.com/package/@cyanheads/mcp-ts-core)
+
+</div>
+
+<div align="center">
+
+**Public Hosted Server:** [https://brazil-parliament.caseyjhand.com/mcp](https://brazil-parliament.caseyjhand.com/mcp)
 
 </div>
 
@@ -23,7 +29,7 @@
 
 ## Overview
 
-Legislative records from Brazil’s National Congress, read live from the Câmara dos Deputados and Senado Federal open-data APIs. Follow a bill through both chambers, read recorded votes with party leadership orientations, look up deputies and senators, search speeches and their transcripts, and total a member’s quota receipts (CEAP in the Câmara, CEAPS in the Senado). Searches take Portuguese terms such as `inteligência artificial`, and records keep their published Portuguese wording. Runs as a stdio process or a local Streamable HTTP server.
+Legislative records from Brazil’s National Congress, read live from the Câmara dos Deputados and Senado Federal open-data APIs. Follow a bill through both chambers, read recorded votes with party leadership orientations, look up deputies and senators, search speeches and their transcripts, and total a member’s quota receipts (CEAP in the Câmara, CEAPS in the Senado). Searches take Portuguese terms such as `inteligência artificial`, and records keep their published Portuguese wording. Runs as a stdio process, a local Streamable HTTP server, or the public hosted endpoint above.
 
 The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks through a law’s originating bills, chamber stages, and votes. MCP clients can read it at `skill://brazil-parliament-guide/SKILL.md`.
 
@@ -53,7 +59,7 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 
 ### `brparl_get_bill` <sub>tool</sub>
 
-- Pass a citation such as `PL nº 2.338/2023`, the `camara:<id>` selector returned for a document with no published year, or the row’s `chamber` and `id` together. Returns each chamber stage it can identify, initiating chamber first, with authors, deliberation, generated norm, steps, and `section_coverage`
+- Pass a citation such as `PL nº 2.338/2023` or `PL2338/2023`, the `camara:<id>` selector returned for a document with no published year, or the row’s `chamber` and `id` together. Returns each chamber stage it can identify, initiating chamber first, with authors, deliberation, generated norm, steps, and `section_coverage`
 - `history_limit` (default 10, cap 100) and `history_offset` page every stage at once; each stage reports its own `next_history_offset`, and `has_more` is `null` when an incomplete history leaves it unknown. `include_related: false` drops the related and attached bill lists
 - `coverage` gives each chamber’s `status` (`ok`, `unavailable`, `not_found_under_known_numbers`) and `identifiers_tried`; `subsequent_disposition` carries the Senado outcome after a Câmara remittance. Candidates with equal evidence fail as `ambiguous_bill`
 
@@ -69,8 +75,9 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 
 ### `brparl_get_vote` <sub>tool</sub>
 
-- `chamber` plus the `id` from `brparl_search_votes` (Câmara `item-sequence`, Senado `session/session-vote`). `party`, `state`, and `position` (`yes`, `no`, `abstain`, `obstruction`, `present_no_vote`, `absent`, `presiding`, `other`) filter the listed members only
+- `chamber` plus the `id` from `brparl_search_votes` (Câmara `item-sequence`, Senado `session/session-vote`). `party`, `state`, and `position` (`yes`, `no`, `abstain`, `obstruction`, `present_no_vote`, `absent`, `presiding`, `other`) filter the listed members before paging. The default page has 25 rows. Request `limit: 513` for a full Câmara roll or pass `next_offset` as `offset` with the same filters until it is `null`
 - `counted_tallies` come from the full published roll and `published_tallies` from each official endpoint, kept separate when they disagree; `orientations` lists party and bloc positions, and `members_listed` is `voters_only` (Câmara) or `all_members` (Senado)
+- On confirmed open Senado rolls, `position_description` carries the published Portuguese wording when available. `NA` (“Dispositivo não citado”) maps to `other`. `LAP`, `LA`, `LG`, and `LC` count as authorized absences.
 - `present_no_vote` includes Senado codes for presence or credited attendance without a recorded ballot. A secret Senado vote returns attendance and aggregate totals only; `section_coverage` marks `members` or `orientations` as `not_published` or `unavailable`
 
 ---
@@ -108,6 +115,7 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 ### `brparl_list_reference` <sub>tool</sub>
 
 - `topic`: `chambers`, `bill_types`, `situations`, `subjects`, `parties`, `committees`, `legislatures`, `vote_codes`, `expense_types`, or `states`, for `camara`, `senado`, or `both` (the default). Up to 100 per page (default 25)
+- For `parties`, pass `code` (the abbreviation) to member search or vote detail. `details.raw_code` carries the chamber’s numeric party ID.
 - `committees` gives the Câmara body IDs (plenary is `180`) that `brparl_search_votes` takes as `body`; `vote_codes` maps each raw code to its normalized `position`; `chambers` carries identifier forms and coverage notes
 
 ## Features
@@ -130,7 +138,13 @@ Agent-friendly output:
 
 ## Getting started
 
-Add it to Claude Code:
+Connect to the hosted instance, no install:
+
+```sh
+claude mcp add --transport http brazil-parliament-mcp-server https://brazil-parliament.caseyjhand.com/mcp
+```
+
+Or run it locally:
 
 ```sh
 claude mcp add brazil-parliament-mcp-server -- npx -y @cyanheads/brazil-parliament-mcp-server
@@ -164,9 +178,15 @@ The Câmara and Senado APIs need no key, but some networks can’t reach them: i
 | `MCP_LOG_LEVEL` | Log level (`debug`, `info`, `warning`, `error`, etc.). | `info` |
 | `LOGS_DIR` | Directory for log files (Node.js only). | `<app-root>/logs` |
 | `OTEL_ENABLED` | Enable [OpenTelemetry](https://github.com/cyanheads/mcp-ts-core/tree/main/docs/telemetry). | `false` |
-| `MCP_USAGE_REPORTING` | Set `true` to send the server’s author a daily summary of tool-call counts and failures; arguments and outputs are never sent. `DO_NOT_TRACK=1` turns it off. | `false` |
+| `MCP_USAGE_REPORTING` | **Off unless set to `true`.** Opt in to a daily summary of tool-call counts, failure types, and latency, sent to the server’s author. Never includes argument values, results, or error messages. Respects `DO_NOT_TRACK`. See [Usage reports](#usage-reports). | unset (off) |
 
 See [`.env.example`](./.env.example) for the full list of optional overrides.
+
+### Usage reports
+
+Usage reports (telemetry) are **off by default**. Nothing is sent unless you set `MCP_USAGE_REPORTING=true`, and `DO_NOT_TRACK` is respected: any value other than `0`, `false`, `no`, or `off` keeps reports off.
+
+When on, the server sends a summary to `https://telemetry.cyanheads.com/v1/reports` once a day and at shutdown: tool-call counts, failure types, latency, the server and runtime versions, OS, and CPU architecture. It identifies the install only by a keyed hash of a random ID and never includes argument values, results, error messages, environment values, or hostnames. Set `MCP_USAGE_REPORTING_ENDPOINT` to use your own receiver. [Full report format](https://github.com/cyanheads/mcp-ts-core/blob/main/framework-skills/api-telemetry/SKILL.md#usage-reports).
 
 ## Running the server
 

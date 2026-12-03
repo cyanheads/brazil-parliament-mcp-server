@@ -4,7 +4,7 @@ description: Use brparl_* tools to trace Brazilian federal laws back to bills, f
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.0"
+  version: "1.1"
 ---
 
 ## Identifiers
@@ -20,4 +20,4 @@ When Câmara returns a `camara:<id>` identifier for a document with no recorded 
 
 ## Core chain
 
-Use `brparl_get_bill` to identify the stage relevant to the question. Check `matched_by` when the chamber used a different number. If the stage’s history coverage is `ok`, follow its `next_history_offset` until it is null. If history is unavailable, report the gap. To find individual votes, search under the bill identifier from the relevant stage and open the vote in `brparl_get_vote` with the returned chamber and vote ID.
+Use `brparl_get_bill` to identify the stage relevant to the question. Check `matched_by` when the chamber used a different number. If the stage’s history coverage is `ok`, follow its `next_history_offset` until it is null. If history is unavailable, report the gap. To find individual votes, search under the bill identifier from the relevant stage and open the vote in `brparl_get_vote` with the returned chamber and vote ID. For names across the entire roll, pass `next_offset` as `offset` with the same filters until it is null. If the member section is unavailable, report that gap. The published and counted tallies already cover their full rolls.
