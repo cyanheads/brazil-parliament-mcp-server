@@ -293,7 +293,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
         ? 'Câmara did not return a proposition for this exact ID. Check the identifier in brparl_search_bills.'
         : bill
           ? 'Symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.'
-          : 'Widen the dates or look up a body with brparl_list_reference and topic=committees.',
+          : 'Widen the dates or find a body ID with brparl_list_reference using topic=committees and a query such as CCJC.',
     );
   if (unknownAlignment && offset > 0)
     notices.push(
@@ -301,7 +301,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
     );
   else if (failures.length)
     notices.push(
-      'One chamber is temporarily unavailable. Coverage identifies the available results.',
+      `${unknownAlignment ? 'Câmara' : 'Senado'} is temporarily unavailable. Coverage identifies the available results.`,
     );
   return {
     items,

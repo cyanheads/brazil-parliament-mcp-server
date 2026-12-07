@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { getBillTool } from '@/mcp-server/tools/definitions/get-bill.tool.js';
 import { getMemberTool } from '@/mcp-server/tools/definitions/get-member.tool.js';
 import { getVoteTool } from '@/mcp-server/tools/definitions/get-vote.tool.js';
+import { listReferenceTool } from '@/mcp-server/tools/definitions/list-reference.tool.js';
 import { searchBillsTool } from '@/mcp-server/tools/definitions/search-bills.tool.js';
 import { searchSpeechesTool } from '@/mcp-server/tools/definitions/search-speeches.tool.js';
 import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
@@ -185,7 +186,31 @@ it.each([
     reason: 'body_format',
     call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'invalid' }),
     message: 'Pass body=plenary or a Câmara body ID to brparl_search_votes.',
-    hint: 'Use plenary or look up a Câmara committee ID with brparl_list_reference.',
+    hint: 'Use plenary, or find a Câmara committee ID with brparl_list_reference using topic=committees and a query such as CCJC.',
+  },
+  {
+    reason: 'query_empty',
+    call: () => runToolContract(listReferenceTool, { topic: 'committees', query: '\u0301' }),
+    message: 'Pass a query with letters or digits to brparl_list_reference, or omit query.',
+    hint: 'Pass letters or digits in query, or omit query to list the whole vocabulary.',
+  },
+  {
+    reason: 'query_empty',
+    call: () =>
+      runToolContract(listReferenceTool, {
+        chamber: 'camara',
+        topic: 'bill_types',
+        query: ' \u0301\u0327 ',
+      }),
+    message: 'Pass a query with letters or digits to brparl_list_reference, or omit query.',
+    hint: 'Pass letters or digits in query, or omit query to list the whole vocabulary.',
+  },
+  {
+    reason: 'query_empty',
+    call: () =>
+      runToolContract(listReferenceTool, { topic: 'committees', query: '\u0301 \u0327\t\u0303' }),
+    message: 'Pass a query with letters or digits to brparl_list_reference, or omit query.',
+    hint: 'Pass letters or digits in query, or omit query to list the whole vocabulary.',
   },
   {
     reason: 'member_required',

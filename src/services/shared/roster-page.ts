@@ -11,6 +11,8 @@ export interface RosterSlice<T> {
   total: number;
 }
 
+const chamberLabel = (chamber: Chamber) => (chamber === 'camara' ? 'Câmara' : 'Senado');
+
 /** Expand both chambers in combined offset order. */
 export function selectedChambers(chamber: (typeof chamberSelections)[number]): Chamber[] {
   return chamber === 'both' ? ['camara', 'senado'] : [chamber];
@@ -78,6 +80,7 @@ export async function rosterPage<T>(
       : rows.items
     : [];
   const next = offset + items.length;
+  const failed = chamberLabel(chamber === 'camara' ? 'senado' : 'camara');
   return {
     ...result,
     items,
@@ -90,7 +93,7 @@ export async function rosterPage<T>(
         ? { continuation: { chamber, offset: next } }
         : {}),
     notice: aligned
-      ? 'One source is temporarily unavailable. The combined total and continuation are unknown.'
-      : 'The first source is temporarily unavailable. Restart at offset 0 with the available chamber.',
+      ? `${failed} is temporarily unavailable. The combined total and continuation are unknown.`
+      : `${failed} is unavailable. Restart at offset 0 with chamber=${chamber} to page ${chamberLabel(chamber)} results.`,
   };
 }

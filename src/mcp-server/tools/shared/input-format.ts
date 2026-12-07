@@ -1,8 +1,12 @@
 /**
- * @fileoverview Public lexical formats shared by the bill and vote tools.
+ * @fileoverview Public lexical formats shared across the tool inputs.
  * @module mcp-server/tools/shared/input-format
  */
 import { z } from '@cyanheads/mcp-ts-core';
+
+/** Reads a blank string as an omitted field, then validates any other value with `schema`. */
+export const blankAsOmitted = <T extends z.ZodType<string>>(schema: T) =>
+  z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), schema.optional());
 
 /** A calendar day spelling or a blank optional form field. Services validate calendar bounds. */
 export const optionalDayInput = z

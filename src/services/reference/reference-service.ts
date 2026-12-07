@@ -186,16 +186,21 @@ async function camaraVocabulary(
     },
     { ttlSeconds: 86_400 },
   );
-  return rows.map(
-    (row): Row => ({
-      chamber,
-      code: (abbreviate && row.sigla) || row.cod,
-      label: row.nome ?? row.descricao ?? row.sigla ?? row.cod,
-      description: row.descricao,
-      source_url: camaraBase + path,
-      details: { raw_code: row.cod, sigla: row.sigla },
-    }),
-  );
+  return rows.flatMap((row): Row[] => {
+    const code = abbreviate ? row.sigla : row.cod;
+    // Abbreviation vocabularies interleave category headings, which publish no sigla.
+    if (code === undefined) return [];
+    return [
+      {
+        chamber,
+        code,
+        label: row.nome ?? row.descricao ?? row.sigla ?? row.cod,
+        description: row.descricao,
+        source_url: camaraBase + path,
+        details: { raw_code: row.cod, sigla: row.sigla },
+      },
+    ];
+  });
 }
 
 function camaraList<T extends z.ZodType>(
@@ -462,6 +467,18 @@ export async function getReferenceRows(
     : senadoReferences(ctx, signal, topic));
   return rows.toSorted(
     (a, b) => compareCode(a.code, b.code) || a.label.localeCompare(b.label, 'pt-BR'),
+  );
+}
+
+/**
+ * Keep rows whose code, label, description, or abbreviation contains `folded` as a contiguous
+ * substring. `folded` is a caller query already passed through `fold`; row order is kept.
+ */
+export function filterReferenceRows(rows: Row[], folded: string): Row[] {
+  return rows.filter((row) =>
+    [row.code, row.label, row.description, row.details?.sigla].some(
+      (field) => field !== undefined && fold(field).includes(folded),
+    ),
   );
 }
 

@@ -38,7 +38,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .string()
       .optional()
       .describe(
-        'Use plenary for either chamber or a positive Câmara body ID from brparl_list_reference with topic=committees.',
+        'Use plenary for either chamber or a positive Câmara body ID. Find a committee ID with brparl_list_reference using topic=committees, chamber=camara, and a query such as CCJC.',
       ),
     senator_id: optionalDecimalInput.describe(
       'Positive Senado member ID from brparl_search_members. Matches published participation.',
@@ -94,7 +94,8 @@ export const searchVotesTool = tool('brparl_search_votes', {
       reason: 'body_format',
       code: JsonRpcErrorCode.ValidationError,
       when: 'The body is neither plenary nor a positive decimal Câmara body ID.',
-      recovery: 'Use plenary or look up a Câmara committee ID with brparl_list_reference.',
+      recovery:
+        'Use plenary, or find a Câmara committee ID with brparl_list_reference using topic=committees and a query such as CCJC.',
       thrownBy: 'service',
     },
     {

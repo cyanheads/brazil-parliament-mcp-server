@@ -247,6 +247,80 @@ it('caps an empty bill result and gives the bill-history recovery on both surfac
   );
 });
 
+it('points an empty dated search at the committee lookup on both surfaces', async () => {
+  upstream(route(c, { dados: [] }, { total: 0 }));
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'camara',
+      start_date: '2042-01-01',
+      end_date: '2042-01-02',
+    }),
+    {
+      items: [],
+      total: 0,
+      notice:
+        'Widen the dates or find a body ID with brparl_list_reference using topic=committees and a query such as CCJC.',
+    },
+    [
+      'Widen the dates or find a body ID with brparl_list_reference using topic=committees and a query such as CCJC.',
+    ],
+  );
+});
+
+it('points body callers at the committee query lookup', () => {
+  const body = searchVotesTool.input.shape.body.description;
+  expect(body).toContain('brparl_list_reference');
+  expect(body).toContain('topic=committees');
+  expect(body).toContain('query such as CCJC');
+});
+
+const window = { chamber: 'both', start_date: '2042-01-01', end_date: '2042-01-02' } as const;
+const senateRow = {
+  codigoSessao: 61,
+  codigoSessaoVotacao: 5,
+  dataSessao: '2042-01-02',
+  votacaoSecreta: 'N',
+  votos: [],
+};
+
+it.each([
+  {
+    down: 'senado',
+    routes: () => [
+      route(c, { dados: [deputyVote('421-1', '2042-01-02')] }, { total: 1 }),
+      route(s, {}, { status: 503, retryAfter: '0' }),
+    ],
+    expected: {
+      items: [{ id: '421-1' }],
+      coverage: [
+        { chamber: 'camara', status: 'ok', total: 1 },
+        { chamber: 'senado', status: 'unavailable', total: null },
+      ],
+    },
+    notice: 'Senado is temporarily unavailable. Coverage identifies the available results.',
+  },
+  {
+    down: 'camara',
+    routes: () => [route(c, {}, { status: 503, retryAfter: '0' }), route(s, [senateRow])],
+    expected: {
+      items: [{ id: '61/5' }],
+      offset_basis: 'senado',
+      coverage: [
+        { chamber: 'camara', status: 'unavailable', total: null },
+        { chamber: 'senado', status: 'ok', total: 1 },
+      ],
+    },
+    notice: 'Câmara is temporarily unavailable. Coverage identifies the available results.',
+  },
+])('names the unavailable chamber when $down fails', async ({ routes, expected, notice }) => {
+  upstream(...routes());
+  success(
+    await runToolContract(searchVotesTool, window),
+    { ...expected, total: null, next_offset: null, notice },
+    [notice, 'unavailable'],
+  );
+});
+
 it('renders ambiguous bill candidates alongside the recovery instructions', async () => {
   const http = upstream(
     route(
