@@ -1,0 +1,200 @@
+{
+  "DiscursosSessao": {
+    "noNamespaceSchemaLocation": "https://legis.senado.leg.br/dadosabertos/dados/DiscursosSessaov4.xsd",
+    "Metadados": {
+      "Versao": "07/12/2026 12:09:52",
+      "VersaoServico": "4",
+      "DataVersaoServico": "2021-06-29",
+      "DescricaoDataSet": "Obtém a lista de Discursos das Sessões que ocorreram dentro do período informado."
+    },
+    "Sessoes": {
+      "Sessao": [
+        {
+          "CodigoSessao": "457116",
+          "CodigoSessaoLegislativa": "873",
+          "SiglaCasa": "SF",
+          "TipoSessao": "DOR",
+          "DescricaoSessao": "Sessão Deliberativa Ordinária",
+          "NumeroSessao": "55",
+          "DataSessao": "2025-05-28",
+          "HoraInicio": "14:00:00",
+          "Pronunciamentos": {
+            "Pronunciamento": [
+              {
+                "id": "514043",
+                "CodigoPronunciamento": "514043",
+                "TipoUsoPalavra": {
+                  "Codigo": "4823",
+                  "Sigla": "POR",
+                  "Descricao": "Pela ordem",
+                  "IndicadorAtivo": "Sim"
+                },
+                "Casa": "Senado Federal",
+                "Data": "2025-05-28",
+                "Resumo": "Pela ordem sobre o Projeto de Decreto Legislativo (PDL) n° 240, de 2025, que \"Susta os efeitos dos Decretos nº 12.466, de 22 de maio de 2025, e nº 12.467, de 23 de maio de 2025, que alteram o regime do Imposto sobre Operações de Crédito, Câmbio e Seguro, ou relativas a Títulos ou Valores Mobiliários – IOF.\"",
+                "Indexacao": "PROJETO DE DECRETO LEGISLATIVO, SUSTAÇÃO, EFEITO JURIDICO, DECRETO FEDERAL, ALTERAÇÃO, REGULAMENTAÇÃO, IMPOSTO SOBRE OPERAÇÕES DE CREDITO CAMBIO SEGURO E SOBRE OPERAÇÕES RELATIVAS A TITULOS E VALORES MOBILIARIOS (IOF), FIXAÇÃO, PERCENTAGEM, ALIQUOTA, INCIDENCIA, LIQUIDAÇÃO, OPERAÇÃO DE CAMBIO, TRANSFERENCIA, RECURSOS FINANCEIROS, PAIS ESTRANGEIRO, OBJETIVO, INVESTIMENTO, SEGUROS, BASE DE CALCULO, MUTUARIO, SIMPLES NACIONAL, MICROEMPREENDEDOR INDIVIDUAL, OPERAÇÃO FINANCEIRA, PAGAMENTO ANTECIPADO, FORNECEDOR, FINANCIAMENTO, ISENÇÃO, COOPERATIVA DE CREDITO, TRANSFERENCIA FINANCEIRA, RESPONSABILIDADE, COBRANÇA, PREMIO, SEGURO DE VIDA.",
+                "TextoIntegral": "https://www25.senado.leg.br/web/atividade/pronunciamentos/-/p/texto/514043",
+                "TextoIntegralTxt": "https://legis.senado.leg.br/dadosabertos/discurso/texto-integral/514043",
+                "UrlTextoBinario": "https://legis.senado.leg.br/dadosabertos/discurso/texto-binario/514043",
+                "TipoAutor": "Senador(a)",
+                "FuncaoAutor": "SENADOR",
+                "NomeAutor": "Vanderlan Cardoso",
+                "CodigoParlamentar": "5899",
+                "Partido": "PSD",
+                "UF": "GO",
+                "Publicacoes": {
+                  "Publicacao": [
+                    {
+                      "TipoPublicacao": "PUB",
+                      "DataPublicacao": "2025-05-29",
+                      "SiglaFonte": "DSF",
+                      "FontePublicacao": "Diário do Senado Federal",
+                      "PaginaInicial": "82",
+                      "PaginaFinal": "83",
+                      "UrlDiario": "http://legis.senado.leg.br/diarios/BuscaDiario?tipDiario=1&datDiario=29/05/2025&paginaDireta=82"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "CodigoSessao": "457115",
+          "CodigoSessaoLegislativa": "873",
+          "SiglaCasa": "SF",
+          "TipoSessao": "DOR",
+          "DescricaoSessao": "Sessão Deliberativa Ordinária",
+          "NumeroSessao": "54",
+          "DataSessao": "2025-05-27",
+          "HoraInicio": "14:00:00",
+          "Pronunciamentos": {
+            "Pronunciamento": [
+              {
+                "id": "514177",
+                "CodigoPronunciamento": "514177",
+                "TipoUsoPalavra": {
+                  "Codigo": "11338",
+                  "Sigla": "POB",
+                  "Descricao": "Orientação à bancada",
+                  "IndicadorAtivo": "Sim"
+                },
+                "Casa": "Senado Federal",
+                "Data": "2025-05-27",
+                "Resumo": "Orientação à bancada, pelo Partido PSDB, sobre a Proposta de Emenda à Constituição (PEC) n° 37, de 2022, que \"Modifica o art. 144 da Constituição Federal, a fim de incluir as guardas municipais e os agentes de trânsito entre os órgãos que compõem a segurança pública\".",
+                "Indexacao": "ORIENTAÇÃO, BANCADA, PROPOSTA DE EMENDA A CONSTITUIÇÃO (PEC), ALTERAÇÃO, CONSTITUIÇÃO FEDERAL, INCLUSÃO, GUARDA, MUNICIPIOS, AGENTE DE TRANSITO, AMBITO, ORGÃO, SEGURANÇA PUBLICA.",
+                "TextoIntegral": "https://www25.senado.leg.br/web/atividade/pronunciamentos/-/p/texto/514177",
+                "TextoIntegralTxt": "https://legis.senado.leg.br/dadosabertos/discurso/texto-integral/514177",
+                "UrlTextoBinario": "https://legis.senado.leg.br/dadosabertos/discurso/texto-binario/514177",
+                "TipoAutor": "Senador(a)",
+                "FuncaoAutor": "SENADOR",
+                "NomeAutor": "Styvenson Valentim",
+                "CodigoParlamentar": "5959",
+                "Partido": "PSDB",
+                "UF": "RN",
+                "Publicacoes": {
+                  "Publicacao": [
+                    {
+                      "TipoPublicacao": "PUB",
+                      "DataPublicacao": "2025-05-28",
+                      "SiglaFonte": "DSF",
+                      "FontePublicacao": "Diário do Senado Federal",
+                      "PaginaInicial": "111",
+                      "PaginaFinal": "111",
+                      "UrlDiario": "http://legis.senado.leg.br/diarios/BuscaDiario?tipDiario=1&datDiario=28/05/2025&paginaDireta=111"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "514171",
+                "CodigoPronunciamento": "514171",
+                "TipoUsoPalavra": {
+                  "Codigo": "11338",
+                  "Sigla": "POB",
+                  "Descricao": "Orientação à bancada",
+                  "IndicadorAtivo": "Sim"
+                },
+                "Casa": "Senado Federal",
+                "Data": "2025-05-27",
+                "Resumo": "Orientação à bancada, pelo Partido PODEMOS, sobre a Proposta de Emenda à Constituição (PEC) n° 37, de 2022, que \"Modifica o art. 144 da Constituição Federal, a fim de incluir as guardas municipais e os agentes de trânsito entre os órgãos que compõem a segurança pública\".",
+                "Indexacao": "ORIENTAÇÃO, BANCADA, PROPOSTA DE EMENDA A CONSTITUIÇÃO (PEC), ALTERAÇÃO, CONSTITUIÇÃO FEDERAL, INCLUSÃO, GUARDA, MUNICIPIOS, AGENTE DE TRANSITO, AMBITO, ORGÃO, SEGURANÇA PUBLICA.",
+                "TextoIntegral": "https://www25.senado.leg.br/web/atividade/pronunciamentos/-/p/texto/514171",
+                "TextoIntegralTxt": "https://legis.senado.leg.br/dadosabertos/discurso/texto-integral/514171",
+                "UrlTextoBinario": "https://legis.senado.leg.br/dadosabertos/discurso/texto-binario/514171",
+                "TipoAutor": "Senador(a)",
+                "FuncaoAutor": "SENADOR",
+                "NomeAutor": "Carlos Viana",
+                "CodigoParlamentar": "5990",
+                "Partido": "PODEMOS",
+                "UF": "MG",
+                "Publicacoes": {
+                  "Publicacao": [
+                    {
+                      "TipoPublicacao": "PUB",
+                      "DataPublicacao": "2025-05-28",
+                      "SiglaFonte": "DSF",
+                      "FontePublicacao": "Diário do Senado Federal",
+                      "PaginaInicial": "111",
+                      "PaginaFinal": "111",
+                      "UrlDiario": "http://legis.senado.leg.br/diarios/BuscaDiario?tipDiario=1&datDiario=28/05/2025&paginaDireta=111"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "CodigoSessao": "457277",
+          "CodigoSessaoLegislativa": "873",
+          "SiglaCasa": "SF",
+          "TipoSessao": "ESP",
+          "DescricaoSessao": "Sessão Especial",
+          "NumeroSessao": "36",
+          "DataSessao": "2025-05-09",
+          "HoraInicio": "14:00:00",
+          "Pronunciamentos": {
+            "Pronunciamento": [
+              {
+                "id": "513519",
+                "CodigoPronunciamento": "513519",
+                "TipoUsoPalavra": {
+                  "Codigo": "4819",
+                  "Sigla": "DIS",
+                  "Descricao": "Discurso",
+                  "IndicadorAtivo": "Sim"
+                },
+                "Casa": "Senado Federal",
+                "Data": "2025-05-09",
+                "Resumo": "Sessão Especial destinada a celebrar o dia do Trabalhador e das Trabalhadoras, em atendimento ao Requerimento nº 45, de 2025.",
+                "Indexacao": "SESSÃO ESPECIAL, CELEBRAÇÃO, Dia do Trabalho, JORNADA DE TRABALHO, JORNADA ESPECIAL DE TRABALHO, REPOUSO SEMANAL, REMUNERAÇÃO, TRABALHADOR.",
+                "TextoIntegral": "https://www25.senado.leg.br/web/atividade/pronunciamentos/-/p/texto/513519",
+                "TextoIntegralTxt": "https://legis.senado.leg.br/dadosabertos/discurso/texto-integral/513519",
+                "UrlTextoBinario": "https://legis.senado.leg.br/dadosabertos/discurso/texto-binario/513519",
+                "TipoAutor": "Autor Externo",
+                "FuncaoAutor": "EXTERNO",
+                "NomeAutor": "MOACYR ROBERTO TESCH AUERSVALD",
+                "CargoAutor": "Presidente",
+                "OrgaoAutor": "Nova Central Sindical de Trabalhadores (NCST)",
+                "Publicacoes": {
+                  "Publicacao": [
+                    {
+                      "TipoPublicacao": "PUB",
+                      "DataPublicacao": "2025-05-10",
+                      "SiglaFonte": "DSF",
+                      "FontePublicacao": "Diário do Senado Federal",
+                      "PaginaInicial": "30",
+                      "PaginaFinal": "31",
+                      "UrlDiario": "http://legis.senado.leg.br/diarios/BuscaDiario?tipDiario=1&datDiario=10/05/2025&paginaDireta=30"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

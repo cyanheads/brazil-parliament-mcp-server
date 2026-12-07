@@ -86,18 +86,66 @@ async function transcript(ctx: Context, s: Speech, signal: AbortSignal): Promise
   return { status: 'available', text };
 }
 
-function render(s: Speech, t: Transcript, include: boolean): SpeechRow {
+const EXCERPT = 480;
+
+/** A `contains` match: its offset and length in the folded text. */
+type Match = { at: number; length: number };
+
+/**
+ * Folded offset of the first occurrence of an already folded phrase in text, or -1. The `contains`
+ * filter and the excerpt window both use this one rule.
+ */
+export function foldedMatch(text: string, phrase: string): number {
+  return fold(text).indexOf(phrase);
+}
+
+/**
+ * Cut up to 480 code points of a transcript: the opening, or a window centered on a match that
+ * ends past the opening (a match of 480 code points or more starts the window), clamped to the
+ * text. Folding changes length (a ligature grows, a combining mark vanishes), so the folded match
+ * maps back to source code points through `fold` applied per code point, which concatenates to the
+ * whole-text fold; the map stops at the match end.
+ */
+export function excerptOf(text: string, match?: Match): Pick<SpeechRow, 'excerpt' | 'excerpt_cut'> {
+  const points = text[Symbol.iterator]();
+  const cps: string[] = [];
+  let start = 0;
+  if (match) {
+    // Distinct code points are few, and their per-code-point fold dominates the map's cost.
+    const widths = new Map<string, number>();
+    let folded = 0,
+      from = -1;
+    for (let next = points.next(); !next.done; next = points.next()) {
+      cps.push(next.value);
+      let width = widths.get(next.value);
+      if (width === undefined) {
+        width = fold(next.value).length;
+        widths.set(next.value, width);
+      }
+      folded += width;
+      if (from < 0 && folded > match.at) from = cps.length - 1;
+      if (folded >= match.at + match.length) break;
+    }
+    const to = cps.length;
+    if (to > EXCERPT)
+      start = to - from >= EXCERPT ? from : Math.floor((from + to) / 2) - EXCERPT / 2;
+  }
+  // One code point past the window shows whether text follows it.
+  for (let next = points.next(); !next.done; next = points.next()) {
+    cps.push(next.value);
+    if (cps.length > start + EXCERPT) break;
+  }
+  const end = Math.min(cps.length, start + EXCERPT);
+  start = Math.max(0, end - EXCERPT);
+  return { excerpt: cps.slice(start, end).join(''), excerpt_cut: start > 0 || cps.length > end };
+}
+
+function render(s: Speech, t: Transcript, include: boolean, match?: Match): SpeechRow {
   const { inline: _inline, ...record } = s;
   if (!t.text) return { ...record, text_status: t.status };
-  const chars = [];
-  for (const c of t.text) {
-    chars.push(c);
-    if (chars.length > 480) break;
-  }
   return {
     ...record,
-    excerpt: chars.slice(0, 480).join(''),
-    excerpt_cut: chars.length > 480,
+    ...excerptOf(t.text, match),
     text_status: t.status,
     ...(include ? { text: t.text } : {}),
   };
@@ -162,17 +210,31 @@ export async function searchSpeeches(ctx: Context, input: Search): Promise<Page<
       signal.throwIfAborted();
       const batch = await Promise.all(
         page.rows.slice(i, i + 4).map(async (s) => {
-          if ([s.summary, s.index_terms].some((v) => v !== undefined && fold(v).includes(phrase)))
+          if (
+            [s.summary, s.index_terms].some((v) => v !== undefined && foldedMatch(v, phrase) >= 0)
+          )
             return { s, hit: true };
           const t = await transcript(ctx, s, signal);
-          return { s, hit: t.text === undefined ? null : fold(t.text).includes(phrase), t };
+          const at = t.text === undefined ? -1 : foldedMatch(t.text, phrase);
+          return { s, hit: t.text === undefined ? null : at >= 0, t, at };
         }),
       );
-      for (const { s, hit, t } of batch) {
+      for (const { s, hit, t, at } of batch) {
         if (hit === null) unknown++;
         if (!hit) continue;
-        if (matches >= input.offset && selected.length < limit)
-          selected.push(render(s, t ?? (await transcript(ctx, s, signal)), input.include_text));
+        if (matches >= input.offset && selected.length < limit) {
+          // A summary or index-term hit still windows on a transcript match when there is one.
+          const known = t ?? (await transcript(ctx, s, signal));
+          const found = at ?? (known.text === undefined ? -1 : foldedMatch(known.text, phrase));
+          selected.push(
+            render(
+              s,
+              known,
+              input.include_text,
+              found >= 0 ? { at: found, length: phrase.length } : undefined,
+            ),
+          );
+        }
         matches++;
       }
       if (matches > target) {

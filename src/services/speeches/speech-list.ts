@@ -3,7 +3,8 @@
  * @module services/speeches/speech-list
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { senadoGet } from '../parliament-client.js';
+import { notFound, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { isNotFound, senadoGet } from '../parliament-client.js';
 import { camaraPage } from '../shared/camara-pages.js';
 import {
   camaraBase,
@@ -43,8 +44,16 @@ export const speechRow = z.object({
   speech_id: z.string().optional().describe('Senado speech identifier.'),
   speaker: speakerSchema.optional().describe('Published identity of the speaker.'),
   text_url: z.string().optional().describe('Official link to the speech text.'),
-  excerpt: z.string().optional().describe('Initial 480 Unicode code points of the transcript.'),
-  excerpt_cut: z.boolean().optional().describe('Whether more text follows the excerpt.'),
+  excerpt: z
+    .string()
+    .optional()
+    .describe(
+      'Up to 480 Unicode code points of the transcript: the opening, or with contains, a window around the first transcript match that ends past the opening.',
+    ),
+  excerpt_cut: z
+    .boolean()
+    .optional()
+    .describe('Whether the transcript has text outside the excerpt, before or after it.'),
   text: z.string().optional().describe('Verbatim plain text when include_text is enabled.'),
   text_status: z
     .enum(['available', 'not_published', 'unavailable', 'unsupported_format'])
@@ -87,10 +96,13 @@ const pronunciation = z.object({
   SessaoPlenaria: session.nullish(),
 });
 const speeches = wrapped('Pronunciamento', pronunciation);
+// The Senado answers an ID it never issued with a member record that has no identification.
 const memberEnvelope = z.object({
   DiscursosParlamentar: z.object({
     Parlamentar: z.object({
-      IdentificacaoParlamentar: z.object({ CodigoParlamentar: id, NomeParlamentar: optionalText }),
+      IdentificacaoParlamentar: z
+        .object({ CodigoParlamentar: id, NomeParlamentar: optionalText })
+        .optional(),
       Pronunciamentos: speeches,
     }),
   }),
@@ -185,7 +197,15 @@ export async function speechList(
           };
         },
         { signal: loadSignal, size: 100, page },
-      );
+      ).catch((error: unknown) => {
+        throw isNotFound(error)
+          ? notFound(
+              `The Câmara has no deputy with ID ${member}.`,
+              { reason: 'member_not_found' },
+              { cause: error },
+            )
+          : error;
+      });
       return {
         data: { rows: result.items, total: result.total, nextPage: result.nextPage },
         headers: result.headers,
@@ -198,10 +218,17 @@ export async function speechList(
     let rows: Speech[];
     if (member) {
       const p = decode(memberEnvelope, result.data, path).DiscursosParlamentar.Parlamentar;
+      const person = p.IdentificacaoParlamentar;
+      if (!person)
+        throw notFound(`The Senado has no senator with ID ${member}.`, {
+          reason: 'member_not_found',
+        });
+      if (person.CodigoParlamentar !== member)
+        throw serviceUnavailable('The Senado speech list returned a different member ID.');
       rows = p.Pronunciamentos.map((s) =>
         senateSpeech(s, decode(z.string(), s.DataPronunciamento, path), s.SessaoPlenaria, {
-          id: p.IdentificacaoParlamentar.CodigoParlamentar,
-          name: p.IdentificacaoParlamentar.NomeParlamentar,
+          id: person.CodigoParlamentar,
+          name: person.NomeParlamentar,
           party: s.SiglaPartidoParlamentarNaData,
           state: s.UfParlamentarNaData,
         }),
