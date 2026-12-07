@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.3.1](changelog/0.3.x/0.3.1.md) — 2026-12-07
+
+All-senator expenses, a reference vocabulary query, speech excerpts centered on the match, and fixes to Senado bill, vote and member records.
+
 ## [0.3.0](changelog/0.3.x/0.3.0.md) — 2026-12-03 · ⚠️ Breaking
 
 Correct Câmara member history, legislature rosters and bill stages.

@@ -1,6 +1,6 @@
 # brazil-parliament-mcp-server - Directory Structure
 
-Generated on: 2026-12-03 22:39:51
+Generated on: 2026-12-07 16:38:26
 
 ```text
 brazil-parliament-mcp-server/
@@ -195,24 +195,41 @@ brazil-parliament-mcp-server/
 ├── tests/
 │   ├── bills/
 │   │   ├── bill-contract.test.ts
-│   │   └── bill-selectors.test.ts
+│   │   ├── bill-selectors.test.ts
+│   │   └── stage-fixtures.ts
 │   ├── expenses/
+│   │   ├── fixtures/
+│   │   │   └── ceaps-2025-sample.json
 │   │   ├── failure-logging.test.ts
-│   │   └── search-expenses.test.ts
+│   │   ├── search-expenses.test.ts
+│   │   └── senate-wide-expenses.test.ts
 │   ├── members/
 │   │   ├── contract-fixtures.ts
 │   │   ├── member-contract.test.ts
-│   │   └── reference-contract.test.ts
+│   │   ├── reference-contract.test.ts
+│   │   └── senado-member-captures.ts
 │   ├── services/
 │   │   ├── camara-pages.test.ts
 │   │   ├── domain-validation-contract.test.ts
 │   │   ├── page-format.test.ts
 │   │   ├── parliament-redirects.test.ts
 │   │   ├── parliament-requests.test.ts
+│   │   ├── parliament-wire.test.ts
 │   │   └── tool-wire.ts
 │   ├── speeches/
+│   │   ├── fixtures/
+│   │   │   ├── camara-deputado-160527-discursos-2023.json
+│   │   │   ├── senado-plenario-20250501-20250531.json
+│   │   │   ├── senado-texto-integral-513519.txt
+│   │   │   ├── senado-texto-integral-514043.txt
+│   │   │   ├── senado-texto-integral-514171.txt
+│   │   │   └── senado-texto-integral-514177.txt
+│   │   ├── member-speech-captures.ts
 │   │   └── search-speeches.test.ts
 │   └── votes/
+│       ├── fixtures/
+│       │   ├── senado-orientacao-bancada-20241212.json
+│       │   └── senado-votacao-442701.json
 │       ├── vote-detail.test.ts
 │       └── vote-search.test.ts
 ├── .dockerignore

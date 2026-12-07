@@ -1,6 +1,6 @@
 {
   "name": "brazil-parliament-mcp-server",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Trace bills, votes, members, speeches, and quota expenses in Brazil’s National Congress via MCP. STDIO or Streamable HTTP.",
   "author": {
     "name": "cyanheads",
