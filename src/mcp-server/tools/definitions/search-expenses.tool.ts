@@ -1,11 +1,16 @@
 /**
- * @fileoverview Search a member's parliamentary-quota receipts and aggregate the full query.
+ * @fileoverview Search one member's or every senator's parliamentary-quota receipts and aggregate the full query.
  * @module mcp-server/tools/definitions/search-expenses
  */
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { camaraLedger } from '../../../services/expenses/camara-expenses.js';
-import { ceapsFileUrl, senateLedger, senateTotals } from '../../../services/expenses/ceaps.js';
+import {
+  ceapsFileUrl,
+  senateLedger,
+  senateTotals,
+  senateWideLedger,
+} from '../../../services/expenses/ceaps.js';
 import { expenseRow } from '../../../services/expenses/expense-row.js';
 import { isNotFound, isTransient, startOperation } from '../../../services/parliament-client.js';
 import {
@@ -13,6 +18,7 @@ import {
   camaraBase,
   senadoAdminBase,
 } from '../../../services/shared/parliament-wire.js';
+import { blankAsOmitted } from '../shared/input-format.js';
 import { clampLimit, formatResult, pageInputs, pageSchema } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
@@ -38,15 +44,18 @@ const supplierPattern =
 export const searchExpensesTool = tool('brparl_search_expenses', {
   title: 'Search Brazilian Quota Expenses',
   description:
-    'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
+    'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. In Senado, omit member_id to read every senator’s receipts for the year with totals by senator. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     chamber: z.enum(['camara', 'senado']).describe('Chamber of the member.'),
-    member_id: z
-      .string()
-      .trim()
-      .regex(/^0*[1-9]\d*$/)
-      .describe('Positive parliamentary member ID from brparl_search_members.'),
+    member_id: blankAsOmitted(
+      z
+        .string()
+        .trim()
+        .regex(/^0*[1-9]\d*$/),
+    ).describe(
+      'Positive parliamentary member ID from brparl_search_members. Required for Câmara. Omit in Senado to search every senator.',
+    ),
     year: z
       .number()
       .int()
@@ -63,12 +72,9 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       .max(12)
       .optional()
       .describe('Quota accounting month, 1 through 12.'),
-    supplier_id: z
-      .preprocess(
-        (v) => (typeof v === 'string' && !v.trim() ? undefined : v),
-        z.string().trim().regex(supplierPattern).optional(),
-      )
-      .describe('Supplier CNPJ in either chamber, or CPF in Câmara, with or without punctuation.'),
+    supplier_id: blankAsOmitted(z.string().trim().regex(supplierPattern)).describe(
+      'Supplier CNPJ in either chamber, or CPF in Câmara, with or without punctuation.',
+    ),
     ...pageInputs,
   }),
   output: pageSchema(expenseRow)
@@ -94,10 +100,45 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
               supplier_id: z.string().optional().describe('Company CNPJ or masked CPF.'),
               count,
               amount,
+              member_count: z
+                .number()
+                .int()
+                .optional()
+                .describe(
+                  'Senators who paid this payee, present when the search spans all senators.',
+                ),
             })
             .describe('One payee with its receipt count and total.'),
         )
-        .describe('All supplier totals for the complete query.'),
+        .describe(
+          'Supplier totals for the complete query: all of them for one member, or the offset and limit page across all senators, ranked by member_count, amount, supplier and supplier_id.',
+        ),
+      supplier_total: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe(
+          'Number of supplier totals across all pages, present when the search spans all senators.',
+        ),
+      totals_by_member: z
+        .array(
+          z
+            .object({
+              member_id: z.string().describe('Senator code from the CEAPS file.'),
+              name: z
+                .string()
+                .nullable()
+                .describe('Published senator name, or null when the file gives none or several.'),
+              count,
+              amount,
+            })
+            .describe('One senator with their receipt count and total.'),
+        )
+        .optional()
+        .describe(
+          'Every matching senator ranked by amount, then member_id, present when the search spans all senators.',
+        ),
       senado_yearly_totals: z
         .object({
           total: amount,
@@ -111,7 +152,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
         })
         .optional()
         .describe(
-          'Official full-year Senado quota summary when published, independent of receipt filters.',
+          'Official full-year Senado quota summary for one senator when published, independent of receipt filters.',
         ),
     }),
   enrichment: {
@@ -125,24 +166,43 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
     {
       reason: 'senado_filter_unsupported',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'A CPF supplier filter was requested for a senator.',
+      when: 'A CPF supplier filter was requested for Senado receipts.',
       recovery:
         'The Senado masks individual supplier identifiers. Remove the CPF filter, or use a company CNPJ.',
+    },
+    {
+      reason: 'member_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A Câmara expense search omits member_id.',
+      recovery: 'Find a deputy with brparl_search_members and pass their ID as member_id.',
+    },
+    {
+      reason: 'member_not_found',
+      code: JsonRpcErrorCode.NotFound,
+      when: 'The Câmara publishes no deputy with this member_id.',
+      recovery: 'Find the deputy with brparl_search_members and retry with the returned ID.',
+      thrownBy: 'service',
     },
   ],
   async handler(input, ctx) {
     const signal = startOperation(ctx);
     const { limit, notice: clampNotice } = clampLimit(input.limit, 25, 100);
     const offset = input.offset;
-    const member = input.member_id.replace(/^0+/, '');
+    const member = input.member_id?.replace(/^0+/, '');
     const notices: string[] = clampNotice ? [clampNotice] : [];
     const sources: string[] = [];
     const scope: Record<string, string | number | boolean> = {};
     const supplier = input.supplier_id?.replace(/\D/g, '');
     let ledger: Awaited<ReturnType<typeof senateLedger>>;
+    let wide: Awaited<ReturnType<typeof senateWideLedger>> | undefined;
     let published: Awaited<ReturnType<typeof senateTotals>>;
     let computedTotals: Awaited<ReturnType<typeof camaraLedger>>['computedTotals'];
     if (input.chamber === 'camara') {
+      if (member === undefined)
+        throw ctx.fail(
+          'member_required',
+          'Câmara expense searches require member_id from brparl_search_members.',
+        );
       const result = await camaraLedger(ctx, member, input.year, input.month, supplier, signal);
       ledger = result.ledger;
       computedTotals = result.computedTotals;
@@ -160,28 +220,39 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       scope.year = year;
       if (input.month !== undefined) scope.month = input.month;
       if (supplier !== undefined) scope.supplier_id = supplier;
-      sources.push(
-        ceapsFileUrl(year),
-        `${senadoAdminBase}/api/v1/senadores/${member}/recursos-utilizados?ano=${year}`,
-      );
-      [ledger, published] = await Promise.all([
-        senateLedger(ctx, member, year, { month: input.month, supplier }, signal),
-        senateTotals(ctx, member, year, signal).catch((error: unknown): undefined => {
-          signal.throwIfAborted();
-          if (!isNotFound(error) && !isTransient(error)) throw error;
-          return;
-        }),
-      ]);
-      if (!published) notices.push('The separate Senado yearly quota summary is unavailable.');
+      const filters = { month: input.month, supplier };
+      sources.push(ceapsFileUrl(year));
+      if (member === undefined) {
+        wide = await senateWideLedger(ctx, year, filters, signal);
+        ledger = wide;
+      } else {
+        sources.push(
+          `${senadoAdminBase}/api/v1/senadores/${member}/recursos-utilizados?ano=${year}`,
+        );
+        [ledger, published] = await Promise.all([
+          senateLedger(ctx, member, year, filters, signal),
+          senateTotals(ctx, member, year, signal).catch((error: unknown): undefined => {
+            signal.throwIfAborted();
+            if (!isNotFound(error) && !isTransient(error)) throw error;
+            return;
+          }),
+        ]);
+        if (!published) notices.push('The separate Senado yearly quota summary is unavailable.');
+      }
     }
     const total = ledger.items.length;
-    if (!total)
-      notices.push(
-        input.chamber === 'senado' && (input.month !== undefined || supplier !== undefined)
-          ? 'No receipts matched the Senado filters. Check the accounting month or company CNPJ, or remove a filter to broaden the search.'
-          : 'No receipts were found. Confirm the member ID with brparl_search_members or choose another year.',
-      );
-    else if (offset >= total)
+    if (!total) {
+      if (input.chamber === 'senado' && (input.month !== undefined || supplier !== undefined))
+        notices.push(
+          'No receipts matched the Senado filters. Check the accounting month or company CNPJ, or remove a filter to broaden the search.',
+        );
+      else if (wide)
+        notices.push('No Senado receipts were found for this year. Choose another year.');
+      else
+        notices.push(
+          'No receipts were found. Confirm the member ID with brparl_search_members or choose another year.',
+        );
+    } else if (offset >= total)
       notices.push('The offset is past the last receipt. Use a smaller offset.');
     ctx.enrich({ attribution: sourceCredit(sources) });
     if (notices.length) ctx.enrich.notice(notices.join(' '));
@@ -189,6 +260,12 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       ...ledger,
       ...(computedTotals && { computed_totals: computedTotals }),
       items: ledger.items.slice(offset, offset + limit),
+      // Each supplier total has at least one receipt, so next_offset also continues this list.
+      ...(wide && {
+        totals_by_member: wide.totals_by_member,
+        totals_by_supplier: wide.totals_by_supplier.slice(offset, offset + limit),
+        supplier_total: wide.totals_by_supplier.length,
+      }),
       offset,
       limit,
       total,

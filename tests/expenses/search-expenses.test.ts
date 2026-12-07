@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { searchExpensesTool } from '@/mcp-server/tools/definitions/search-expenses.tool.js';
 import { senateYear } from '@/services/expenses/ceaps.js';
 import { success } from '../services/tool-wire.js';
+import ceaps2025 from './fixtures/ceaps-2025-sample.json' with { type: 'json' };
 
 const fetchMock = vi.fn<(url: URL, init?: RequestInit) => Promise<Response>>();
 const receipt = {
@@ -471,4 +472,363 @@ it('flags a possible Câmara sign discrepancy beyond the requested page even whe
     next_offset: null,
   });
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('returns an empty ledger for a real deputy without receipts in the year', async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ dados: [] }, { headers: { 'x-total-count': '0' } }),
+  );
+  const result = success(
+    await runToolContract(searchExpensesTool, { chamber: 'camara', member_id: '9030', year: 2015 }),
+  );
+  expect(result.data).toMatchObject({ items: [], total: 0, grand_total: '0.00' });
+  expect(result.text).toContain('Confirm the member ID with brparl_search_members');
+});
+
+it('fails with member_not_found for a Câmara ID the chamber never issued, on every call', async () => {
+  const hint = 'Find the deputy with brparl_search_members and retry with the returned ID.';
+  // `/deputados/99999999/despesas` HTTP 404 body, as captured from the Câmara.
+  const body = {
+    status: 404,
+    title: 'Recurso não encontrado',
+    detail: 'A URL passada se refere a um recurso que não existe no sistema.',
+    code: 6,
+  };
+  fetchMock.mockImplementation(async () => Response.json(body, { status: 404 }));
+  for (let call = 1; call <= 2; call++) {
+    const result = await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: '99999999',
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: {
+          code: JsonRpcErrorCode.NotFound,
+          data: { reason: 'member_not_found', recovery: { hint } },
+        },
+      },
+    });
+    const text = JSON.stringify(result.content);
+    expect(text).toContain('member_not_found');
+    expect(text).toContain(hint);
+    expect(fetchMock).toHaveBeenCalledTimes(call);
+  }
+});
+
+it('keeps the exact member-scoped keys and values in both chambers', async () => {
+  const senadoSources = [
+    'https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps/2025',
+    'https://adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/5732/recursos-utilizados?ano=2025',
+  ];
+  fetchMock.mockImplementation(async (url) => {
+    if (url.hostname === 'adm.senado.gov.br' && url.pathname.endsWith('/despesas_ceaps/2025'))
+      return Response.json(ceaps2025);
+    // `/senadores/5732/recursos-utilizados?ano=2025` HTTP 404 body, as captured from the Senado.
+    if (url.hostname === 'adm.senado.gov.br' && url.pathname.endsWith('/5732/recursos-utilizados'))
+      return Response.json(
+        { statusCode: 404, msg: 'Senador não encontrado para o código: 5732', data: [] },
+        { status: 404 },
+      );
+    if (url.hostname === 'dadosabertos.camara.leg.br')
+      return Response.json(
+        {
+          dados: [
+            {
+              ...receipt,
+              tipoDespesa: 'Papel',
+              dataDocumento: '2019-06-03',
+              tipoDocumento: 'Nota Fiscal',
+              numDocumento: 12,
+              urlDocumento: 'https://receipts.invalid/doc?id=7',
+              cnpjCpfFornecedor: '99000000000001',
+              valorDocumento: 1.5,
+              valorGlosa: 0.25,
+              valorLiquido: 1.25,
+            },
+            { ...receipt, cnpjCpfFornecedor: cpfA },
+          ],
+        },
+        { headers: { 'x-total-count': '2' } },
+      );
+    throw new Error('Unexpected upstream route');
+  });
+  const travel = 'Passagens aéreas, aquáticas e terrestres nacionais';
+  const lodging = 'Locomoção, hospedagem, alimentação, combustíveis e lubrificantes';
+  const senado = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'senado',
+      member_id: '5732',
+      year: 2025,
+      limit: 2,
+    }),
+  );
+  expect(JSON.parse(JSON.stringify(senado.data))).toStrictEqual({
+    items: [
+      {
+        chamber: 'senado',
+        year: 2025,
+        month: 9,
+        date: '2025-09-29',
+        type: lodging,
+        supplier: 'POSTO PIRAJARA LIMITADA',
+        document_type: 'Nota Fiscal Eletrônica',
+        document_number: '869929',
+        amount: '276.98',
+      },
+      {
+        chamber: 'senado',
+        year: 2025,
+        month: 9,
+        date: '2025-09-18',
+        type: travel,
+        supplier: 'Aerotur Serviços',
+        supplier_id: '05.120.923/0001-09',
+        document_type: 'Fatura',
+        document_number: '2251012222',
+        amount: '1170.49',
+      },
+    ],
+    grand_total: '2401.42',
+    totals_by_type: [
+      { type: lodging, count: 2, amount: '477.04' },
+      { type: travel, count: 2, amount: '1924.38' },
+    ],
+    totals_by_supplier: [
+      { supplier: 'POSTO PIRAJARA LIMITADA', count: 1, amount: '276.98' },
+      {
+        supplier: 'Aerotur Serviços',
+        supplier_id: '05.120.923/0001-09',
+        count: 2,
+        amount: '1924.38',
+      },
+      { supplier: 'Auto Posto Roselanche LTDA', count: 1, amount: '200.06' },
+    ],
+    offset: 0,
+    limit: 2,
+    total: 4,
+    next_offset: 2,
+    coverage: [{ chamber: 'senado', status: 'ok', total: 4, applied_scope: { year: 2025 } }],
+    sources: senadoSources,
+    attribution: 'Senado Federal',
+    notice: 'The separate Senado yearly quota summary is unavailable.',
+  });
+  const camara = success(
+    await runToolContract(searchExpensesTool, { ...member, member_id: '9040' }),
+  );
+  expect(JSON.parse(JSON.stringify(camara.data))).toStrictEqual({
+    items: [
+      {
+        chamber: 'camara',
+        year: 2019,
+        month: 6,
+        date: '2019-06-03',
+        type: 'Papel',
+        supplier: 'Papelaria fictícia',
+        supplier_id: '99000000000001',
+        document_type: 'Nota Fiscal',
+        document_number: '12',
+        document_url: 'https://receipts.invalid/doc?id=7',
+        amount: '1.25',
+        gross_amount: '1.50',
+        disallowed_amount: '0.25',
+        net_amount: '1.25',
+      },
+      {
+        chamber: 'camara',
+        year: 2019,
+        month: 6,
+        type: null,
+        supplier: 'Papelaria fictícia',
+        supplier_id: '990.***.***-01',
+        amount: '0.10',
+        gross_amount: '0.31',
+        disallowed_amount: '0.21',
+        net_amount: '0.10',
+      },
+    ],
+    grand_total: '1.35',
+    totals_by_type: [
+      { type: 'Papel', count: 1, amount: '1.25' },
+      { type: null, count: 1, amount: '0.10' },
+    ],
+    totals_by_supplier: [
+      { supplier: 'Papelaria fictícia', supplier_id: '99000000000001', count: 1, amount: '1.25' },
+      { supplier: 'Papelaria fictícia', supplier_id: '990.***.***-01', count: 1, amount: '0.10' },
+    ],
+    offset: 0,
+    limit: 25,
+    total: 2,
+    next_offset: null,
+    coverage: [
+      { chamber: 'camara', status: 'ok', total: 2, applied_scope: { year: 2019, month: 6 } },
+    ],
+    sources: ['https://dadosabertos.camara.leg.br/api/v2/deputados/9040/despesas'],
+    attribution: 'Câmara dos Deputados',
+  });
+  for (const { text } of [senado, camara])
+    for (const key of ['member_id', 'totals_by_member', 'member_count', 'supplier_total', 'name'])
+      expect(text).not.toContain(`"${key}"`);
+  expect(fetchMock.mock.calls.map(([url]) => url.hostname + url.pathname).sort()).toEqual([
+    'adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/5732/recursos-utilizados',
+    'adm.senado.gov.br/adm-dadosabertos/api/v1/senadores/despesas_ceaps/2025',
+    'dadosabertos.camara.leg.br/api/v2/deputados/9040/despesas',
+  ]);
+});
+
+/**
+ * Synthetic CPF numbers with valid check digits, and look-alikes that must stay as published:
+ * a failed check digit, a longer digit run, and company CNPJs.
+ */
+const cpf = {
+  bare: '00000000191',
+  formatted: '000.000.002-72',
+  inName: '00000000434',
+  documentFormatted: '000.000.003-53',
+  documentBare: '00000000515',
+  failedCheck: '00000000192',
+  longerRun: '1000000003537',
+  formattedFailedCheck: '000.000.001-00',
+};
+
+it('masks CPF numbers in Senado receipt text while keeping look-alikes and supplier grouping', async () => {
+  const base = {
+    ano: 2028,
+    mes: 2,
+    data: '2028-02-10',
+    tipoDespesa: 'Material',
+    tipoDocumento: 'Recibo',
+    codSenador: 9060,
+    nomeSenador: 'Senador fictício',
+  };
+  fetchMock.mockImplementation(async (url) => {
+    if (url.hostname === 'adm.senado.gov.br' && url.pathname.endsWith('/despesas_ceaps/2028'))
+      return Response.json([
+        {
+          ...base,
+          id: 3,
+          cpfCnpj: '12.345.678/0001-95',
+          fornecedor: `MEI FICTÍCIO ${cpf.inName}`,
+          documento: cpf.documentBare,
+          detalhamento: `Passageiro ${cpf.bare}, acompanhante ${cpf.formatted}; protocolo ${cpf.failedCheck}; código ${cpf.longerRun}; empresa 12.345.678/0001-95 e 12345678000195; ${cpf.formattedFailedCheck}`,
+          valorReembolsado: 1,
+        },
+        {
+          ...base,
+          id: 2,
+          cpfCnpj: '12.345.678/0001-95',
+          fornecedor: `MEI FICTÍCIO ${cpf.inName}`,
+          documento: cpf.documentFormatted,
+          detalhamento: null,
+          valorReembolsado: 2,
+        },
+        {
+          ...base,
+          id: 1,
+          cpfCnpj: '98.765.432/0001-98',
+          fornecedor: 'Papelaria fictícia 2028',
+          documento: 77,
+          detalhamento: 'Material de escritório, nota 4521',
+          valorReembolsado: 0.5,
+        },
+      ]);
+    return Response.json({}, { status: 404 });
+  });
+  const masked = {
+    supplier: 'MEI FICTÍCIO 000.***.***-34',
+    details:
+      'Passageiro 000.***.***-91, acompanhante 000.***.***-72; protocolo 00000000192; código 1000000003537; empresa 12.345.678/0001-95 e 12345678000195; 000.***.***-00',
+  };
+  const row = {
+    chamber: 'senado',
+    year: 2028,
+    month: 2,
+    date: '2028-02-10',
+    type: 'Material',
+    document_type: 'Recibo',
+  };
+  const context = createMockContext();
+  const { receipts } = await senateYear(context, 2028, context.signal);
+  expect(JSON.parse(JSON.stringify(receipts.map((entry) => entry.row)))).toStrictEqual([
+    {
+      ...row,
+      supplier: masked.supplier,
+      supplier_id: '12.345.678/0001-95',
+      document_number: cpf.documentBare,
+      amount: '1.00',
+      details: masked.details,
+    },
+    {
+      ...row,
+      supplier: masked.supplier,
+      supplier_id: '12.345.678/0001-95',
+      document_number: '000.***.***-53',
+      amount: '2.00',
+    },
+    {
+      ...row,
+      supplier: 'Papelaria fictícia 2028',
+      supplier_id: '98.765.432/0001-98',
+      document_number: '77',
+      amount: '0.50',
+      details: 'Material de escritório, nota 4521',
+    },
+  ]);
+  const raw = [cpf.bare, cpf.formatted, cpf.inName, cpf.documentFormatted];
+  for (const args of [{ member_id: '9060' }, {}]) {
+    const result = success(
+      await runToolContract(searchExpensesTool, { chamber: 'senado', year: 2028, ...args }),
+    );
+    expect(result.data).toMatchObject({
+      items: [
+        { supplier: masked.supplier, document_number: cpf.documentBare, details: masked.details },
+        { supplier: masked.supplier, document_number: '000.***.***-53' },
+        { supplier: 'Papelaria fictícia 2028' },
+      ],
+      totals_by_supplier: [
+        { supplier: masked.supplier, supplier_id: '12.345.678/0001-95', count: 2, amount: '3.00' },
+        { supplier: 'Papelaria fictícia 2028', count: 1, amount: '0.50' },
+      ],
+    });
+    for (const text of [masked.supplier, '000.***.***-91', '000.***.***-53', cpf.failedCheck])
+      expect(result.text).toContain(text);
+    for (const value of raw) expect(JSON.stringify(result)).not.toContain(value);
+  }
+});
+
+it('masks CPF numbers in Câmara supplier names and formatted receipt numbers on both surfaces', async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      dados: [
+        {
+          ...receipt,
+          nomeFornecedor: `MEI FICTÍCIO ${cpf.inName}`,
+          cnpjCpfFornecedor: '12345678000195',
+          numDocumento: cpf.documentBare,
+        },
+        {
+          ...receipt,
+          nomeFornecedor: `MEI FICTÍCIO ${cpf.inName}`,
+          cnpjCpfFornecedor: '12345678000195',
+          numDocumento: cpf.documentFormatted,
+        },
+      ],
+    }),
+  );
+  const result = success(
+    await runToolContract(searchExpensesTool, { ...member, member_id: '9050' }),
+  );
+  const supplier = 'MEI FICTÍCIO 000.***.***-34';
+  expect(result.data).toMatchObject({
+    items: [
+      { supplier, supplier_id: '12345678000195', document_number: cpf.documentBare },
+      { supplier, supplier_id: '12345678000195', document_number: '000.***.***-53' },
+    ],
+    totals_by_supplier: [{ supplier, supplier_id: '12345678000195', count: 2, amount: '0.20' }],
+  });
+  expect(result.data).toHaveProperty('totals_by_supplier.length', 1);
+  expect(result.text).toContain(supplier);
+  expect(result.text).toContain('000.***.***-53');
+  for (const value of [cpf.inName, cpf.documentFormatted])
+    expect(JSON.stringify(result)).not.toContain(value);
 });

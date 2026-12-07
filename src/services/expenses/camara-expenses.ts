@@ -3,10 +3,19 @@
  * @module services/expenses/camara-expenses
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { notFound, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { isNotFound } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { brl, brlCents, type ExpenseRow, publicSupplierId, receiptUrl } from './expense-row.js';
+import {
+  brl,
+  brlCents,
+  type ExpenseRow,
+  maskCpfs,
+  maskFormattedCpfs,
+  publicSupplierId,
+  receiptUrl,
+} from './expense-row.js';
 import { computedQuotaTotals, quotaLedger } from './quota-ledger.js';
 
 const documentNumber = z.union([z.string(), z.number()]).nullish();
@@ -37,10 +46,10 @@ function decodeReceipt(data: unknown) {
     month: s.mes,
     date: s.dataDocumento ?? undefined,
     type: s.tipoDespesa,
-    supplier: s.nomeFornecedor,
+    supplier: s.nomeFornecedor && maskCpfs(s.nomeFornecedor),
     supplier_id: publicSupplierId(s.cnpjCpfFornecedor),
     document_type: s.tipoDocumento ?? undefined,
-    document_number: s.numDocumento == null ? undefined : String(s.numDocumento),
+    document_number: s.numDocumento == null ? undefined : maskFormattedCpfs(String(s.numDocumento)),
     document_url: receiptUrl(s.urlDocumento),
     amount: net,
     gross_amount: brl(s.valorDocumento),
@@ -81,7 +90,15 @@ export function camaraLedger(
         },
         decodeReceipt,
         { signal: loadSignal, bypass },
-      );
+      ).catch((error: unknown) => {
+        throw isNotFound(error)
+          ? notFound(
+              `The Câmara has no deputy with ID ${memberId}.`,
+              { reason: 'member_not_found' },
+              { cause: error },
+            )
+          : error;
+      });
       // A sign reversal is a warning signal. The published net can also represent a credit.
       const possibleSignDiscrepancy = items.some(
         ({ row, computedCents }) =>

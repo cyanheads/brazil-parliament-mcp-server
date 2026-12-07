@@ -7,13 +7,21 @@ import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { senadoAdminGet } from '../parliament-client.js';
 import { compareCode, senadoAdminBase } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { brl, companySupplierId, type ExpenseRow, publicSupplierId } from './expense-row.js';
-import { quotaLedger } from './quota-ledger.js';
+import {
+  brl,
+  companySupplierId,
+  type ExpenseRow,
+  maskCpfs,
+  maskFormattedCpfs,
+  publicSupplierId,
+} from './expense-row.js';
+import { memberQuotaLedger, quotaLedger } from './quota-ledger.js';
 
 const id = z.union([z.number().int().nonnegative(), z.string().regex(/^\d+$/)]).transform(String);
 const sourceRow = z.object({
   id,
   codSenador: id,
+  nomeSenador: z.string().nullish(),
   ano: z.number().int(),
   mes: z.number().int(),
   data: z.string().nullish(),
@@ -34,6 +42,18 @@ interface SenateReceipt {
   supplierKey: string;
 }
 
+interface SenateYear {
+  /** Published name per senator code, or null when the file gives several. */
+  names: Map<string, string | null>;
+  /** Newest document date first, with the receipt ID breaking ties. */
+  receipts: SenateReceipt[];
+}
+
+interface ReceiptFilters {
+  month: number | undefined;
+  supplier: string | undefined;
+}
+
 const ceapsPath = (year: number) => `/api/v1/senadores/despesas_ceaps/${year}`;
 
 /** Official URL of one year's CEAPS file, which lists every senator's receipts. */
@@ -41,12 +61,8 @@ export function ceapsFileUrl(year: number): string {
   return senadoAdminBase + ceapsPath(year);
 }
 
-/** Retains only projected receipts. The year file contains every senator. */
-export function senateYear(
-  ctx: Context,
-  year: number,
-  signal: AbortSignal,
-): Promise<SenateReceipt[]> {
+/** Retains only projected receipts, sorted once. The year file contains every senator. */
+export function senateYear(ctx: Context, year: number, signal: AbortSignal): Promise<SenateYear> {
   return cachedProjection(
     `ceaps:${year}`,
     signal,
@@ -56,9 +72,19 @@ export function senateYear(
       if (!parsed.success)
         throw serviceUnavailable('The Senate returned an unrecognized annual CEAPS file.');
       const supplierKeys = new Map<string, number>();
-      const data = parsed.data.map((s): SenateReceipt => {
+      const names = new Map<string, string | null>();
+      const receipts = parsed.data.map((s): SenateReceipt => {
+        // Rows that disagree on a code's name leave it unknown rather than picking one.
+        if (s.nomeSenador?.trim()) {
+          const known = names.get(s.codSenador);
+          names.set(
+            s.codSenador,
+            known === undefined || known === s.nomeSenador ? s.nomeSenador : null,
+          );
+        }
         // A masked identifier can refer to more than one supplier. Distinguish names
         // in that case and keep only a file-local group number after projection.
+        // Grouping uses the published name; only the displayed name is masked.
         const key =
           s.cpfCnpj && !s.cpfCnpj.includes('*')
             ? s.cpfCnpj
@@ -75,18 +101,38 @@ export function senateYear(
             month: s.mes,
             date: s.data ?? undefined,
             type: s.tipoDespesa,
-            supplier: s.fornecedor,
+            supplier: s.fornecedor && maskCpfs(s.fornecedor),
             supplier_id: publicSupplierId(s.cpfCnpj),
             document_type: s.tipoDocumento ?? undefined,
-            document_number: s.documento == null ? undefined : String(s.documento),
+            document_number:
+              s.documento == null ? undefined : maskFormattedCpfs(String(s.documento)),
             amount: brl(s.valorReembolsado),
-            details: s.detalhamento ?? undefined,
+            details: s.detalhamento == null ? undefined : maskCpfs(s.detalhamento),
           },
         };
       });
-      return { data, headers: response.headers };
+      // Filtering keeps this order, so no request sorts its own subset.
+      receipts.sort(
+        (a, b) =>
+          (b.row.date ?? '').localeCompare(a.row.date ?? '') ||
+          compareCode(b.receiptId, a.receiptId),
+      );
+      return { data: { names, receipts }, headers: response.headers };
     },
     { ttlSeconds: 43200, ceaps: true },
+  );
+}
+
+function matchingReceipts(
+  receipts: readonly SenateReceipt[],
+  memberId: string | undefined,
+  { month, supplier }: ReceiptFilters,
+) {
+  return receipts.filter(
+    (entry) =>
+      (memberId === undefined || entry.memberId === memberId) &&
+      (month === undefined || entry.row.month === month) &&
+      (supplier === undefined || companySupplierId(entry.row.supplier_id) === supplier),
   );
 }
 
@@ -95,22 +141,22 @@ export async function senateLedger(
   ctx: Context,
   memberId: string,
   year: number,
-  filters: { month: number | undefined; supplier: string | undefined },
+  filters: ReceiptFilters,
   signal: AbortSignal,
 ) {
-  const { month, supplier } = filters;
-  const receipts = (await senateYear(ctx, year, signal))
-    .filter(
-      (entry) =>
-        entry.memberId === memberId &&
-        (month === undefined || entry.row.month === month) &&
-        (supplier === undefined || companySupplierId(entry.row.supplier_id) === supplier),
-    )
-    .sort(
-      (a, b) =>
-        (b.row.date ?? '').localeCompare(a.row.date ?? '') || compareCode(b.receiptId, a.receiptId),
-    );
-  return quotaLedger(receipts);
+  const { receipts } = await senateYear(ctx, year, signal);
+  return quotaLedger(matchingReceipts(receipts, memberId, filters));
+}
+
+/** Every senator's matching receipts from the annual file, newest first, with totals by senator. */
+export async function senateWideLedger(
+  ctx: Context,
+  year: number,
+  filters: ReceiptFilters,
+  signal: AbortSignal,
+) {
+  const { receipts, names } = await senateYear(ctx, year, signal);
+  return memberQuotaLedger(matchingReceipts(receipts, undefined, filters), names);
 }
 
 /** Return published names of classified expenses in a given Senate file. */
@@ -119,9 +165,9 @@ export async function senateExpenseTypes(
   year: number,
   signal: AbortSignal,
 ): Promise<string[]> {
-  const rows = await senateYear(ctx, year, signal);
+  const { receipts } = await senateYear(ctx, year, signal);
   return Array.from(
-    new Set(rows.flatMap(({ row }) => (row.type === null ? [] : [row.type]))),
+    new Set(receipts.flatMap(({ row }) => (row.type === null ? [] : [row.type]))),
   ).sort();
 }
 

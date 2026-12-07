@@ -7,20 +7,30 @@ import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 
 export const expenseRow = z.object({
   chamber: z.enum(['camara', 'senado']).describe('Chamber publishing this expense.'),
+  member_id: z
+    .string()
+    .optional()
+    .describe('Senator code from the CEAPS file, present when the search spans all senators.'),
   year: z.number().int().describe('Quota accounting year.'),
   month: z.number().int().describe('Quota accounting month, from 1 to 12.'),
   date: z.string().optional().describe('Document date as published.'),
   type: z.string().nullable().describe('Expense category, or null when unclassified.'),
-  supplier: z.string().nullable().describe('Published supplier name.'),
+  supplier: z.string().nullable().describe('Published supplier name, with CPF numbers masked.'),
   supplier_id: z.string().optional().describe('Company CNPJ or masked individual CPF.'),
   document_type: z.string().optional().describe('Receipt or document class.'),
-  document_number: z.string().optional().describe('Number on the supporting document.'),
+  document_number: z
+    .string()
+    .optional()
+    .describe('Number on the supporting document, with a formatted CPF masked.'),
   document_url: z.string().optional().describe('Câmara supporting document URL.'),
   amount: z.string().describe('Net or reimbursed amount in BRL, with two decimal places.'),
   gross_amount: z.string().optional().describe('Gross Câmara document amount in BRL.'),
   disallowed_amount: z.string().optional().describe('Câmara disallowed amount in BRL.'),
   net_amount: z.string().optional().describe('Net Câmara reimbursement in BRL.'),
-  details: z.string().optional().describe('Senado item description in Portuguese.'),
+  details: z
+    .string()
+    .optional()
+    .describe('Senado item description in Portuguese, with CPF numbers masked.'),
 });
 
 export type ExpenseRow = z.infer<typeof expenseRow>;
@@ -34,13 +44,49 @@ export function companySupplierId(value: string | null | undefined): string | un
 }
 
 /** The Senado mask reveals only the first three and last two digits. */
+function cpfMask(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  return `${digits.slice(0, 3)}.***.***-${digits.slice(-2)}`;
+}
+
+/** Return a company identifier as published, or an individual's CPF in the Senado mask. */
 export function publicSupplierId(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
   if (/^\d{3}\.\*{3}\.\*{3}-\d{2}$/.test(value)) return value;
   if (companyIdPattern.test(value)) return value;
   if (!/^\d{11}$|^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(value)) return undefined;
-  const digits = value.replace(/\D/g, '');
-  return `${digits.slice(0, 3)}.***.***-${digits.slice(-2)}`;
+  return cpfMask(value);
+}
+
+/** Whether 11 digits end in valid CPF check digits (mod 11). */
+function hasCpfCheckDigits(digits: string): boolean {
+  for (const length of [9, 10]) {
+    let sum = 0;
+    for (let i = 0; i < length; i++) sum += Number(digits[i]) * (length + 1 - i);
+    if (((sum * 10) % 11) % 10 !== Number(digits[length])) return false;
+  }
+  return true;
+}
+
+const formattedCpf = /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/g;
+const cpfLike = /(?<!\d)(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?!\d)/g;
+
+/**
+ * Mask CPF numbers in receipt text: every formatted CPF, and every standalone run of
+ * 11 digits with valid CPF check digits. CNPJs and other digit runs stay as published.
+ */
+export function maskCpfs(text: string): string {
+  return text.replace(cpfLike, (run) =>
+    run.length === 11 && !hasCpfCheckDigits(run) ? run : cpfMask(run),
+  );
+}
+
+/**
+ * Mask formatted CPF numbers in a receipt number. Bare 11-digit receipt numbers stay:
+ * invoice numbers of that length often pass the CPF check digits by chance.
+ */
+export function maskFormattedCpfs(value: string): string {
+  return value.replace(formattedCpf, cpfMask);
 }
 
 /** Convert an upstream number once, before any arithmetic. */
