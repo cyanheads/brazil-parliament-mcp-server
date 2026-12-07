@@ -4,7 +4,7 @@ description: Use brparl_* tools to trace Brazilian federal laws back to bills, f
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.1"
+  version: "1.2"
 ---
 
 ## Identifiers
@@ -12,6 +12,8 @@ metadata:
 When starting from an enacted federal law, search by the law number and year in the Senado branch of `brparl_search_bills`. A law can match several processes. For Lei 14.133/2021 the matches include the originating PLS 559/2013, the substitute PL 4253/2020, and the veto VET 13/2021. Select the process relevant to the question and carry its returned chamber and ID into `brparl_get_bill`.
 
 When Câmara returns a `camara:<id>` identifier for a document with no recorded year, keep it for both bill detail and bill-scoped votes. Separate Câmara documents can share the same printed type and number.
+
+A Senado record whose label is not a `TYPE NUMBER/YEAR` citation, such as a requerimento labeled `RQS 11A/2019`, keeps that label verbatim as its `identifier`. Select it by chamber and ID, and do not pass the label to `brparl_search_votes` as `bill`.
 
 ## Gates
 

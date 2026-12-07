@@ -44,8 +44,8 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 | `brparl_search_members` | Find deputies and senators by name, party, state, sex, or legislature, on current or historical rosters |
 | `brparl_get_member` | Read a deputy’s or senator’s profile, with optional committees, party history, leaves, and career records |
 | `brparl_search_speeches` | Find a member’s speeches, or every Senado plenary speech in a window, with optional full transcripts |
-| `brparl_search_expenses` | Read a member’s CEAP or CEAPS quota receipts, with totals by category and supplier |
-| `brparl_list_reference` | List official codes (bill types, situations, parties, committees, vote codes, and more) and chamber coverage notes |
+| `brparl_search_expenses` | Read a member’s CEAP or CEAPS quota receipts, or every senator’s CEAPS receipts for a year, with totals by category and supplier |
+| `brparl_list_reference` | List or search official codes (bill types, situations, parties, committees, vote codes, and more) and chamber coverage notes |
 
 ## Capability reference
 
@@ -60,14 +60,16 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 ### `brparl_get_bill` <sub>tool</sub>
 
 - Pass a citation such as `PL nº 2.338/2023` or `PL2338/2023`, the `camara:<id>` selector returned for a document with no published year, or the row’s `chamber` and `id` together. Returns each chamber stage it can identify, initiating chamber first, with authors, generated norm, steps, and `section_coverage`. On Câmara stages, `appreciation` identifies who can decide the bill. On Senado stages, `deliberation` gives the published decision when available
-- `history_limit` (default 10, cap 100) and `history_offset` page every stage at once; each stage reports its own `next_history_offset`, and `has_more` is `null` when an incomplete history leaves it unknown. `include_related: false` drops the related and attached bill lists
+- `history_limit` (default 10, cap 100) and `history_offset` page every stage at once; each stage reports its own `next_history_offset`, and `has_more` is `null` when an incomplete history leaves it unknown. `include_related: false` drops the related and attached bill lists. A list shows each distinct row once, and its totals and paging count those rows
+- A Senado attachment’s `relation` carries its published period, such as `Tramitação conjunta (2023-08-16 to 2024-02-21)`, `(from <date>)`, or `(until <date>)`, so each period is its own row
+- A Senado record whose label is not a `TYPE NUMBER/YEAR` citation (a requerimento such as `RQS 11A/2019`) keeps that label verbatim as `identifier`. Select it by `chamber` and `id`; `brparl_search_votes` does not take it as `bill`
 - `coverage` gives each chamber’s `status` (`ok`, `unavailable`, `not_found_under_known_numbers`) and `identifiers_tried`; `subsequent_disposition` carries the Senado outcome after a Câmara remittance. Candidates with equal evidence fail as `ambiguous_bill`
 
 ---
 
 ### `brparl_search_votes` <sub>tool</sub>
 
-- Paired `start_date` / `end_date`, `bill` (a citation such as `PL 2338/2023` or the `camara:<id>` selector returned by bill search), `body` (`plenary`, or a Câmara body ID from `brparl_list_reference` `committees`), and Senado `senator_id`. Bill results include associated procedural votes. Up to 100 per page (default 25), Câmara rows first
+- Paired `start_date` / `end_date`, `bill` (a citation such as `PL 2338/2023` or the `camara:<id>` selector returned by bill search), `body` (`plenary`, or a Câmara body ID from `brparl_list_reference` `committees`, found with its `query`, such as `CCJC`), and Senado `senator_id`. Bill results include associated procedural votes. Up to 100 per page (default 25), Câmara rows first
 - Without dates or a `bill`, Câmara covers the last 30 days and Senado, absent `senator_id`, the last 12 months; a date-only Senado window spans at most one year. Senado results are plenary votes
 - If the search returns no votes, check the `brparl_get_bill` history for a recorded decision. Pass a vote row’s `chamber` and `id` to `brparl_get_vote`
 
@@ -76,7 +78,7 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 ### `brparl_get_vote` <sub>tool</sub>
 
 - `chamber` plus the `id` from `brparl_search_votes` (Câmara `item-sequence`, Senado `session/session-vote`). `party`, `state`, and `position` (`yes`, `no`, `abstain`, `obstruction`, `present_no_vote`, `absent`, `presiding`, `other`) filter the listed members before paging. The default page has 25 rows. Request `limit: 513` for a full Câmara roll or pass `next_offset` as `offset` with the same filters until it is `null`
-- `counted_tallies` come from the full published roll and `published_tallies` from each official endpoint, kept separate when they disagree; `orientations` lists party and bloc positions, and `members_listed` is `voters_only` (Câmara) or `all_members` (Senado)
+- `counted_tallies` come from the full published roll and `published_tallies` from each official endpoint, kept separate when they disagree; `orientations` lists party and bloc positions, and `members_listed` is `voters_only` (Câmara) or `all_members` (Senado). A Senado leadership row published without a position is left out of `orientations` and named in the notice
 - On confirmed open Senado rolls, `position_description` carries the published Portuguese wording when available. `NA` (“Dispositivo não citado”) maps to `other`. `LAP`, `LA`, `LG`, and `LC` count as authorized absences.
 - `present_no_vote` includes Senado codes for presence or credited attendance without a recorded ballot. A secret Senado vote returns attendance and aggregate totals only; `section_coverage` marks `members` or `orientations` as `not_published` or `unavailable`
 
@@ -84,7 +86,7 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 
 ### `brparl_search_members` <sub>tool</sub>
 
-- `name` (substring of the parliamentary name), `party`, `state`, `sex` (`M` / `F`), and `legislature`, which defaults to the current one; `in_office: true` lists members in exercise today. Up to 100 per page (default 25), Câmara rows first
+- `name` (substring of the parliamentary name; a name with nothing left once accents are removed fails as `name_empty`), `party`, `state`, `sex` (`M` / `F`), and `legislature`, which defaults to the current one; `in_office: true` lists members in exercise today. Up to 100 per page (default 25), Câmara rows first
 - Each row’s `chamber` and `id` feed `brparl_get_member`, `brparl_search_speeches`, and `brparl_search_expenses`. Câmara legislature rosters return each deputy once. `party` comes from the first matching row and `parties` lists the distinct affiliations matching the search. A historical Senado roster can show a member’s later party; `party_history` on `brparl_get_member` has the dated record
 
 ---
@@ -93,29 +95,30 @@ The [Brazil Parliament guide](./skills/brazil-parliament-guide/SKILL.md) walks t
 
 - `chamber` and `id`, former senators included. Optional `sections`: `committees` and `party_history` on both chambers, `leaves` on Senado, and `history`, `professions`, `occupations`, and `external_mandates` on Câmara; a section the chamber lacks is rejected
 - Câmara `committees` includes past and current memberships through the Brasília date of the request. Câmara `party_history` identifies the legislature and when an affiliation was observed (`observed_at`), where published. Senado affiliation dates are the published interval (`from`, `to`).
-- Senado profiles add `mandates` with their exercise intervals; `section_coverage` marks each requested section `ok` or `unavailable`
+- Senado profiles add `mandates` with their exercise intervals; `section_coverage` marks each requested section `ok` or `unavailable`. A senator the Senado lists without courses has `education: []`. An ID the chamber never issued returns `found: false` with `brparl_search_members` guidance
 
 ---
 
 ### `brparl_search_speeches` <sub>tool</sub>
 
-- `chamber` plus `member_id`, which Câmara requires. A member window spans up to one year and defaults to the last 7 days on Câmara and 30 on Senado; without a member, Senado lists every plenary speech in an explicit window of at most one month. Up to 50 per page (default 10)
-- `contains` finds literal text in summaries, index terms, and transcripts, ignoring case and accents; a speech whose transcript can’t be read counts as unknown and leaves `total` `null`. `include_text: true` adds the full transcript as `text` beside the 480-character `excerpt`
+- `chamber` plus `member_id`, which Câmara requires; an ID the chamber never issued fails as `member_not_found`. A member window spans up to one year and defaults to the last 7 days on Câmara and 30 on Senado; without a member, Senado lists every plenary speech in an explicit window of at most one month. Up to 50 per page (default 10)
+- `contains` finds literal text in summaries, index terms, and transcripts, ignoring case and accents; text with nothing left once accents are removed fails as `contains_empty`, and a speech whose transcript can’t be read counts as unknown and leaves `total` `null`. `excerpt` is up to 480 Unicode code points of the transcript: its opening, or with `contains`, a window around the first transcript match when that match ends past the opening, with `excerpt_cut` true when text lies outside the window. `include_text: true` adds the full transcript as `text`
 - `text_status` is `available`, `not_published`, `unavailable`, or `unsupported_format`; a Senado window reaching into the last two months carries a publication-lag notice
 
 ---
 
 ### `brparl_search_expenses` <sub>tool</sub>
 
-- `chamber` and `member_id`, with an optional `year`: without it, Câmara covers the last six months and Senado the current year. `month` filters the accounting month in either chamber. `supplier_id` accepts a company CNPJ in either chamber or an individual CPF in Câmara. Senado masks CPFs in its source and rejects individual supplier filters with `senado_filter_unsupported`. Up to 100 receipts per page (default 25)
-- `grand_total`, `totals_by_type`, and `totals_by_supplier` cover the whole filtered set, not just the page. Amounts are BRL decimal strings; Câmara rows add `gross_amount`, `disallowed_amount`, and `net_amount`
-- When a Câmara receipt shows a possible sign discrepancy, `computed_totals` gives the grand total and totals by category using gross less disallowed across the filtered ledger. The receipt amounts and ordinary totals retain the REST API’s signed values. `senado_yearly_totals` carries the Senado’s independently published annual summary, including when month or supplier filters narrow the receipt list. An individual supplier’s CPF comes back masked (`123.***.***-45`)
+- `chamber`, plus `member_id`, which Câmara requires (`member_required`; an unknown deputy fails as `member_not_found`). In Senado, omit `member_id` to read every senator’s receipts for the year. Optional `year`: without it, Câmara covers the last six months and Senado the current year. `month` filters the accounting month in either chamber. `supplier_id` accepts a company CNPJ in either chamber or an individual CPF in Câmara. Senado masks CPFs in its source and rejects individual supplier filters with `senado_filter_unsupported`. Up to 100 receipts per page (default 25)
+- `grand_total`, `totals_by_type`, and `totals_by_supplier` cover the whole filtered set, not just the page. Across all senators, each receipt row adds `member_id`, `totals_by_member` ranks every matching senator by amount (`name` is `null` when the file gives none or several), and each supplier total adds `member_count`; `totals_by_supplier` then pages with `offset` and `limit` beside `supplier_total`, ranked by `member_count` and amount. Amounts are BRL decimal strings; Câmara rows add `gross_amount`, `disallowed_amount`, and `net_amount`
+- When a Câmara receipt shows a possible sign discrepancy, `computed_totals` gives the grand total and totals by category using gross less disallowed across the filtered ledger. The receipt amounts and ordinary totals retain the REST API’s signed values. `senado_yearly_totals` carries the Senado’s independently published annual summary for one senator, including when month or supplier filters narrow the receipt list; it is absent across all senators. An individual supplier’s CPF comes back masked (`123.***.***-45`)
 
 ---
 
 ### `brparl_list_reference` <sub>tool</sub>
 
 - `topic`: `chambers`, `bill_types`, `situations`, `subjects`, `parties`, `committees`, `legislatures`, `vote_codes`, `expense_types`, or `states`, for `camara`, `senado`, or `both` (the default). Up to 100 per page (default 25)
+- `query` keeps the terms whose code, label, description, or abbreviation contains the text, ignoring case and accents, before paging; the `coverage[].applied_scope` echoes it. A blank `query` is omitted, one with nothing left once accents are removed fails as `query_empty`, and no match returns a notice. Câmara `bill_types` lists only types with a published abbreviation
 - For `parties`, pass `code` (the abbreviation) to member search or vote detail. `details.raw_code` carries the chamber’s numeric party ID.
 - `committees` gives the Câmara body IDs (plenary is `180`) that `brparl_search_votes` takes as `body`; `vote_codes` maps each raw code to its normalized `position`; `chambers` carries identifier forms and coverage notes
 
@@ -128,13 +131,13 @@ Câmara- and Senado-specific:
 - Three keyless official APIs: the [Câmara Dados Abertos API](https://dadosabertos.camara.leg.br/swagger/api.html), the [Senado legislative API](https://legis.senado.leg.br/dadosabertos/api-docs/swagger-ui/index.html), and the [Senado administrative API](https://adm.senado.gov.br/adm-dadosabertos/v3/api-docs) for CEAPS expenses, each called only on fixed routes with an allowlist of query parameters
 - Paced request queues: at most four requests in flight to the Câmara and four across both Senado hosts, 150 ms between Senado request starts, 15 s (Câmara) or 20 s (Senado) per attempt, one retry on a network error, a timeout, or a 408, 429, 500, 502, 503, or 504 (honoring `Retry-After` up to 5 s), and a 55 s deadline per call (300 s when reading speech transcripts)
 - Cross-chamber bill identity: a bill renumbered between chambers is matched through the other numbers and initial identifier the Senado records for it, and candidates with equal evidence fail as `ambiguous_bill`
-- Personal data left out: member CPFs, addresses, and personal contacts are dropped (only an institutional email is kept), supplier CPFs are masked to the Senado form, and receipt links that carry a CPF are omitted
+- Personal data left out: member CPFs, addresses, and personal contacts are dropped (only an institutional email is kept); supplier CPFs, CPF numbers in supplier names and Senado receipt descriptions, and formatted CPFs in receipt numbers are masked to the Senado form; and receipt links that carry a CPF are omitted
 - Reuse terms: the Câmara’s [open-data FAQ](https://dadosabertos.camara.leg.br/faq/faq-home.html) permits paid services built on its data, and the Senado’s [portal policy](https://www12.senado.leg.br/institucional/documentos/politica-de-uso-do-portal-do-senado-federal) allows lawful reuse with attribution
 
 Agent-friendly output:
 
 - Provenance on every result: `sources` lists the official endpoint URLs read, `attribution` names Câmara dos Deputados and Senado Federal as they apply, and published codes sit beside normalized values (`position_code` and `position`)
-- Partial coverage stays visible: `coverage[]` gives each chamber’s `status` (`ok`, `unavailable`, `unsupported_filter`), `total`, and `applied_scope`; when one chamber fails, `total` and `next_offset` are `null` and `continuation` names the chamber and offset to resume from. `text_status` and `section_coverage` mark individual transcripts and sections the same way
+- Partial coverage stays visible: `coverage[]` gives each chamber’s `status` (`ok`, `unavailable`, `unsupported_filter`), `total`, and `applied_scope`; when one chamber fails, the notice names it, `total` and `next_offset` are `null`, and `continuation` names the chamber and offset to resume from. `text_status` and `section_coverage` mark individual transcripts and sections the same way
 - Lossless text output: `content[]` renders every `structuredContent` field, with strings as exact JSON literals and multi-line transcripts in fenced blocks
 
 ## Getting started
