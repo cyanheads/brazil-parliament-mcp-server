@@ -302,12 +302,15 @@ export async function searchMemberRows(
       },
     });
   }
+  const nameKey = input.name ? fold(input.name) : undefined;
+  const partyKey = input.party ? fold(input.party) : undefined;
+  const stateKey = input.state ? fold(input.state) : undefined;
   return Array.from(scoped.values())
     .filter(
       ({ row, sex }) =>
-        (!input.name || fold(row.name).includes(fold(input.name))) &&
-        (!input.party || (row.party && fold(row.party) === fold(input.party))) &&
-        (!input.state || (row.state && fold(row.state) === fold(input.state))) &&
+        (nameKey === undefined || fold(row.name).includes(nameKey)) &&
+        (partyKey === undefined || (row.party && fold(row.party) === partyKey)) &&
+        (stateKey === undefined || (row.state && fold(row.state) === stateKey)) &&
         (!input.sex || (sex && fold(sex).startsWith(input.sex))),
     )
     .map(({ row }) => row)

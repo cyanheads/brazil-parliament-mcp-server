@@ -1,6 +1,11 @@
 /** Read projected member profiles and independently available supplemental sections. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
+import {
+  McpError,
+  notFound,
+  serviceUnavailable,
+  validationError,
+} from '@cyanheads/mcp-ts-core/errors';
 import { type Chamber, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { camaraGet, isNotFound, isTransient, senadoGet } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
@@ -207,12 +212,13 @@ const deputyDetail = object({
     escolaridade: optionalText,
   }),
 }).transform((envelope) => envelope.dados);
+// The Senado answers an ID it never issued with a detail envelope that has no `Parlamentar`.
 const senateDetail = object({
   DetalheParlamentar: object({
     Parlamentar: object({
       IdentificacaoParlamentar: senatorIdentification,
       DadosBasicosParlamentar: object({ DataNascimento: optionalText }).nullish(),
-    }),
+    }).optional(),
   }),
 }).transform((envelope) => envelope.DetalheParlamentar.Parlamentar);
 const deputyHistory = object({
@@ -280,16 +286,24 @@ const academicCourse = object({
   GrauInstrucao: optionalText,
   Estabelecimento: optionalText,
 });
-const academicRows = object({
-  HistoricoAcademicoParlamentar: object({
-    Parlamentar: object({
-      HistoricoAcademico: object({ Curso: collection(academicCourse) }).nullable(),
+/** Decode a senator's courses only from a history that names the requested senator. */
+function academicRows(memberId: string) {
+  const codigo = id.pipe(z.literal(memberId));
+  return object({
+    HistoricoAcademicoParlamentar: object({
+      Parlamentar: z.union([
+        object({
+          Codigo: codigo,
+          HistoricoAcademico: object({ Curso: collection(academicCourse) }).nullable(),
+        }),
+        // The Senado omits the history entirely for a senator it lists without courses.
+        z.strictObject({ Codigo: codigo, Nome: optionalText }),
+      ]),
     }),
-  }),
-}).transform(
-  ({ HistoricoAcademicoParlamentar }) =>
-    HistoricoAcademicoParlamentar.Parlamentar.HistoricoAcademico?.Curso ?? [],
-);
+  }).transform(({ HistoricoAcademicoParlamentar: { Parlamentar } }) =>
+    'HistoricoAcademico' in Parlamentar ? (Parlamentar.HistoricoAcademico?.Curso ?? []) : [],
+  );
+}
 
 function cachedRead<T extends z.ZodType>(
   ctx: Context,
@@ -564,7 +578,22 @@ export async function getMember(
         email: institutionalEmail(chamber, status.email),
       };
     } else {
-      const senator = await cachedRead(ctx, signal, chamber, basePath, senateDetail);
+      const senator = await cachedProjection(
+        `${chamber}:member-detail:${basePath}`,
+        signal,
+        async (loadSignal) => {
+          const { data, headers } = await senadoGet(ctx, basePath, undefined, {
+            signal: loadSignal,
+          });
+          const detail = decode(senateDetail, data, basePath);
+          // Thrown, never cached, so a later read sees a newly issued ID.
+          if (!detail)
+            throw notFound(`The Senado has no senator with ID ${memberId}.`, {
+              reason: 'member_not_found',
+            });
+          return { data: detail, headers };
+        },
+      );
       const person = senator.IdentificacaoParlamentar;
       if (person.CodigoParlamentar !== memberId)
         throw serviceUnavailable('The Senate profile returned a different member ID.');
@@ -580,7 +609,11 @@ export async function getMember(
     }
   } catch (error) {
     ctx.signal.throwIfAborted();
-    if (!isNotFound(error)) throw error;
+    if (
+      !isNotFound(error) &&
+      !(error instanceof McpError && error.data?.reason === 'member_not_found')
+    )
+      throw error;
     return {
       found: false,
       sources: [...sources],
@@ -621,7 +654,11 @@ export async function getMember(
       .add(`${base}/senador/lista/atual`);
     const [mandates, academic, exercise] = await Promise.all([
       supplement(ctx, 'mandates', cachedRead(ctx, signal, chamber, mandatesPath, mandateRows)),
-      supplement(ctx, 'education', cachedRead(ctx, signal, chamber, academicPath, academicRows)),
+      supplement(
+        ctx,
+        'education',
+        cachedRead(ctx, signal, chamber, academicPath, academicRows(memberId)),
+      ),
       supplement(ctx, 'exercise', senateRoster(ctx, signal)),
       Promise.all(tasks),
     ]);

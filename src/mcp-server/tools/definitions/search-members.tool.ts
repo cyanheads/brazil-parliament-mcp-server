@@ -7,7 +7,7 @@ import {
   searchMemberRows,
 } from '../../../services/members/member-search.js';
 import { startOperation } from '../../../services/parliament-client.js';
-import { camaraBase, senadoBase } from '../../../services/shared/parliament-wire.js';
+import { camaraBase, fold, senadoBase } from '../../../services/shared/parliament-wire.js';
 import {
   chamberSelections,
   rosterPage,
@@ -77,8 +77,17 @@ export const searchMembersTool = tool('brparl_search_members', {
         'Omit legislature, use the current legislature, or set in_office to false for the historical roster.',
       thrownBy: 'service',
     },
+    {
+      reason: 'name_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The name filter is empty once accents are removed.',
+      recovery: 'Pass letters from the parliamentary name, or omit name to list every member.',
+    },
   ],
   async handler(input, ctx) {
+    // A folded name with nothing left would substring-match every member.
+    if (input.name !== undefined && !fold(input.name).trim())
+      throw ctx.fail('name_empty', 'The name filter is empty once accents are removed.');
     const signal = startOperation(ctx);
     const chambers = selectedChambers(input.chamber);
     const { legislature, day } = await memberScope(input, chambers, ctx, signal);

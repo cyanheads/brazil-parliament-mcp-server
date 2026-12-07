@@ -1,9 +1,18 @@
 /** Member roster and profile contracts with synthetic official wire shapes. */
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getMemberTool } from '@/mcp-server/tools/definitions/get-member.tool.js';
 import { searchMembersTool } from '@/mcp-server/tools/definitions/search-members.tool.js';
 import { camara, route, senado, success, upstream, wireText } from './contract-fixtures.js';
+import {
+  pachecoAcademic,
+  pachecoDetail,
+  pachecoMandates,
+  paimAcademic,
+  paimDetail,
+  unknownSenatorDetail,
+} from './senado-member-captures.js';
 
 const deputy = { id: 21, nome: 'Deputada Sintética', siglaPartido: 'EX', siglaUf: 'AC' };
 const senator = {
@@ -296,6 +305,66 @@ it('pages across chambers after normalizing the historic singleton roster and fi
   ).toBe(true);
 });
 
+it('treats a whitespace-only name as an omitted filter', async () => {
+  const http = upstream(
+    route(`${senado}/senador/lista/legislatura/56`, {
+      ListaParlamentarLegislatura: { Parlamentares: { Parlamentar: senateMember } },
+    }),
+  );
+  success(
+    await runToolContract(searchMembersTool, { chamber: 'senado', legislature: 56, name: ' \t ' }),
+    { items: [{ chamber: 'senado', id: '22' }], total: 1 },
+    ['Órgão Fictício'],
+  );
+  expect(http.calls).toHaveLength(1);
+});
+
+const nameEmptyHint =
+  'Pass letters from the parliamentary name, or omit name to list every member.';
+const acute = String.fromCodePoint(0x301);
+const dotBelow = String.fromCodePoint(0x323);
+
+it.each([
+  { chamber: 'senado', name: acute },
+  { chamber: 'senado', name: `${acute} ${dotBelow}` },
+  { chamber: 'camara', name: acute },
+  { chamber: 'both', name: acute + acute },
+] as const)(
+  'rejects a $chamber name that folds to nothing before any upstream call',
+  async ({ chamber, name }) => {
+    const http = upstream(
+      route(`${senado}/senador/lista/legislatura/56`, {
+        ListaParlamentarLegislatura: { Parlamentares: { Parlamentar: senateMember } },
+      }),
+      route(`${camara}/deputados`, { dados: [deputy] }, { total: 1 }),
+    );
+    const result = await runToolContract(searchMembersTool, { chamber, legislature: 56, name });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      error: {
+        code: JsonRpcErrorCode.ValidationError,
+        data: { reason: 'name_empty', recovery: { hint: nameEmptyHint } },
+      },
+    });
+    expect(wireText(result)).toContain('name_empty');
+    expect(wireText(result)).toContain(nameEmptyHint);
+    expect(http.calls).toHaveLength(0);
+  },
+);
+
+it('bounds the CPU time of the name guard', async () => {
+  const http = upstream();
+  const start = process.threadCpuUsage();
+  const result = await runToolContract(searchMembersTool, {
+    legislature: 56,
+    name: (acute + dotBelow).repeat(40_000),
+  });
+  const elapsed = process.threadCpuUsage(start);
+  expect(result.structuredContent).toMatchObject({ error: { data: { reason: 'name_empty' } } });
+  expect((elapsed.user + elapsed.system) / 1000).toBeLessThan(1000);
+  expect(http.calls).toHaveLength(0);
+}, 0);
+
 it('preserves the Câmara profile and every selected section while omitting CPF and private email', async () => {
   const url = `${camara}/deputados/21`;
   const photo = 'https://media.example.test/deputy.jpg';
@@ -504,7 +573,10 @@ it('resolves the member returned by search and projects historic Senado sections
     }),
     route(`${url}/historicoAcademico`, {
       HistoricoAcademicoParlamentar: {
-        Parlamentar: { HistoricoAcademico: { Curso: { NomeCurso: 'Ciência Fictícia' } } },
+        Parlamentar: {
+          Codigo: '22',
+          HistoricoAcademico: { Curso: { NomeCurso: 'Ciência Fictícia' } },
+        },
       },
     }),
     route(`${senado}/senador/lista/atual`, {
@@ -586,6 +658,7 @@ it.each([
   {
     label: 'published courses and qualifications',
     academic: {
+      Codigo: '022',
       HistoricoAcademico: {
         Curso: [
           {
@@ -607,22 +680,47 @@ it.each([
   },
   {
     label: 'explicitly empty courses',
-    academic: { HistoricoAcademico: { Curso: null } },
+    academic: { Codigo: '022', HistoricoAcademico: { Curso: null } },
     education: [],
   },
   {
     label: 'explicitly null academic history',
-    academic: { HistoricoAcademico: null },
+    academic: { Codigo: '022', HistoricoAcademico: null },
+    education: [],
+  },
+  {
+    label: 'an omitted academic history for the requested senator',
+    academic: { Codigo: '022', Nome: 'Órgão Fictício' },
     education: [],
   },
   {
     label: 'missing course collection',
-    academic: { HistoricoAcademico: {} },
+    academic: { Codigo: '022', HistoricoAcademico: {} },
     education: undefined,
   },
   {
     label: 'unrecognized history wrapper',
-    academic: { Unexpected: { Curso: [] } },
+    academic: { Codigo: '022', Unexpected: { Curso: [] } },
+    education: undefined,
+  },
+  {
+    label: 'an omitted academic history without a senator code',
+    academic: { Nome: 'Órgão Fictício' },
+    education: undefined,
+  },
+  {
+    label: 'an omitted academic history for another senator',
+    academic: { Codigo: '23', Nome: 'Outro Fictício' },
+    education: undefined,
+  },
+  {
+    label: 'courses published for another senator',
+    academic: { Codigo: '23', HistoricoAcademico: { Curso: { NomeCurso: 'Outro curso' } } },
+    education: undefined,
+  },
+  {
+    label: 'a null academic history without a senator code',
+    academic: { HistoricoAcademico: null },
     education: undefined,
   },
 ])('reports $label without treating changed data as empty', async ({ academic, education }) => {
@@ -658,6 +756,60 @@ it.each([
     expect(rendered).not.toContain('supplementary sources were unavailable');
   }
 });
+
+it.each([
+  {
+    id: '5732',
+    detail: pachecoDetail,
+    mandates: pachecoMandates,
+    academic: pachecoAcademic,
+    education: [],
+  },
+  {
+    id: '825',
+    detail: paimDetail,
+    mandates: { MandatoParlamentar: { Parlamentar: { Mandatos: null } } },
+    academic: paimAcademic,
+    education: [
+      'Ginásio',
+      'Ginásio Sta. Catarina',
+      'Metalurgia',
+      'Serviço Nacional de Aprendizado Industrial (SENAI)',
+    ],
+  },
+])(
+  'reads the published academic history of senator $id',
+  async ({ id, detail, mandates, academic, education }) => {
+    const url = `${senado}/senador/${id}`;
+    upstream(
+      route(url, detail),
+      route(`${url}/mandatos`, mandates),
+      route(`${url}/historicoAcademico`, academic),
+      route(`${senado}/senador/lista/atual`, {
+        ListaParlamentarEmExercicio: { Parlamentares: null },
+      }),
+    );
+    const result = await runToolContract(getMemberTool, { chamber: 'senado', id });
+    const rendered = success(
+      result,
+      {
+        found: true,
+        member: {
+          id,
+          education,
+          section_coverage: [
+            { section: 'mandates', status: 'ok' },
+            { section: 'education', status: 'ok' },
+            { section: 'exercise', status: 'ok' },
+          ],
+        },
+      },
+      ['education', ...education],
+    );
+    expect(result.structuredContent).not.toHaveProperty('notice');
+    expect(rendered).not.toContain('supplementary sources were unavailable');
+  },
+);
 
 it('keeps the core member when a requested section becomes unavailable', async () => {
   const url = `${camara}/deputados/21`;
@@ -709,5 +861,56 @@ it('distinguishes a confirmed miss from an invalid section request', async () =>
     expect(invalid.isError).toBe(true);
     expect(wireText(invalid)).toMatch(/section/iu);
   }
+  expect(http.calls).toHaveLength(1);
+});
+
+it('returns found false for an ID the Senado never issued without reading any other source', async () => {
+  const url = `${senado}/senador/99999999`;
+  const http = upstream({
+    ...route(url, unknownSenatorDetail),
+    respond: Response.json(unknownSenatorDetail, { headers: { 'cache-control': 'max-age=300' } }),
+  });
+  for (let call = 1; call <= 2; call++) {
+    const result = await runToolContract(getMemberTool, {
+      chamber: 'senado',
+      id: '99999999',
+      sections: ['committees', 'party_history', 'leaves'],
+    });
+    success(
+      result,
+      {
+        found: false,
+        sources: [url],
+        coverage: [{ chamber: 'senado', status: 'ok', total: 0 }],
+        guidance:
+          'Call brparl_search_members with the chamber, name, and legislature to find the member ID.',
+      },
+      ['brparl_search_members', '"found" ` ` false'],
+    );
+    expect(result.structuredContent).not.toHaveProperty('member');
+    expect(result.structuredContent).not.toHaveProperty('notice');
+    expect(http.calls.map(({ request }) => request.url)).toEqual(Array(call).fill(url));
+  }
+});
+
+it.each([
+  { label: 'a body without the detail envelope', body: { Unexpected: {} } },
+  { label: 'a null detail envelope', body: { DetalheParlamentar: null } },
+  { label: 'a null member record', body: { DetalheParlamentar: { Parlamentar: null } } },
+  {
+    label: 'a profile for another senator',
+    body: {
+      DetalheParlamentar: {
+        Parlamentar: { IdentificacaoParlamentar: { ...senator, CodigoParlamentar: '23' } },
+      },
+    },
+  },
+])('reports $label as an unavailable Senado profile', async ({ body }) => {
+  const http = upstream(route(`${senado}/senador/22`, body));
+  const result = await runToolContract(getMemberTool, { chamber: 'senado', id: '22' });
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toMatchObject({
+    error: { code: JsonRpcErrorCode.ServiceUnavailable },
+  });
   expect(http.calls).toHaveLength(1);
 });
