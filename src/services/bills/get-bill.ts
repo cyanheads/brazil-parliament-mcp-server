@@ -7,7 +7,7 @@ import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { clampLimit } from '../../mcp-server/tools/shared/page.js';
 import { camaraGet, isNotFound, isTransient, startOperation } from '../parliament-client.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { camaraListRow, decode } from './bill-record.js';
+import { camaraListRow, decode, parseBillIdentifier, parseCamaraBillId } from './bill-record.js';
 import {
   type BillStage,
   type BillStep,
@@ -17,6 +17,7 @@ import {
   camaraRelated,
   camaraStep,
   camaraStepSchema,
+  distinctRows,
   isSenadoRemittance,
   type SectionCoverage,
   senadoSections,
@@ -33,11 +34,25 @@ import {
 const missGuidance =
   'Call brparl_search_bills with the type, number, and year to find chamber-specific records.';
 const voteGuidance = 'Call brparl_search_votes with bill to find recorded roll calls.';
+const labelGuidance =
+  'The Senado label is not a TYPE NUMBER/YEAR citation, so brparl_search_votes cannot take it as bill. Call brparl_search_votes with chamber=senado and a start_date and end_date within one year for Senado roll calls.';
 const notRequested = { status: 'not_requested', total: null } satisfies SectionCoverage;
 const sectionEnvelope = z.object({
   dados: z.array(z.unknown()),
   links: z.array(z.object({ rel: z.string() })).optional(),
 });
+
+/** Point vote searches at an identifier brparl_search_votes accepts, never a verbatim label. */
+function stageGuidance(stages: BillStage[]): string {
+  const selectable = stages.filter(
+    ({ identifier }) => parseBillIdentifier(identifier) || parseCamaraBillId(identifier),
+  );
+  if (selectable.length === stages.length) return voteGuidance;
+  const camara = selectable.find((stage) => stage.chamber === 'camara');
+  return camara
+    ? `Call brparl_search_votes with chamber=camara and bill ${camara.identifier} for Câmara roll calls. ${labelGuidance}`
+    : labelGuidance;
+}
 
 function published(
   rows: unknown[] | undefined,
@@ -66,7 +81,10 @@ async function camaraStage(
   signal: AbortSignal,
 ): Promise<BillStage> {
   const path = `/proposicoes/${record.row.id}`;
-  async function section<T>(route: string, project: (value: unknown) => T) {
+  async function section<T extends Record<string, string | undefined>>(
+    route: string,
+    project: (value: unknown) => T,
+  ) {
     try {
       return await cachedProjection(`camara-bills:${path}/${route}`, signal, async (loadSignal) => {
         const { data, headers } = await camaraGet(ctx, `${path}/${route}`, undefined, {
@@ -80,7 +98,8 @@ async function camaraStage(
         ) {
           throw serviceUnavailable(`Câmara returned an incomplete ${route} section for the bill.`);
         }
-        return { data: envelope.dados.map(project), headers };
+        // The count check above runs on the published rows; verbatim repeats drop only after it.
+        return { data: distinctRows(envelope.dados.map(project)), headers };
       });
     } catch (error) {
       const classified = billReadError(ctx, error);
@@ -218,7 +237,7 @@ export async function getBill(
     coverage: resolved.coverage,
     sources: [...new Set([...resolved.sources, ...stages.map((stage) => stage.source_url)])],
     guidance: stages.length
-      ? voteGuidance
+      ? stageGuidance(stages)
       : resolved.exactCamaraSelector
         ? 'Check the exact Câmara identifier in brparl_search_bills and use the returned identifier.'
         : missGuidance,

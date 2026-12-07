@@ -273,6 +273,7 @@ export async function resolveBill(
       const record = result.value;
       record.match.identifier = record.row.identifier;
       records[explicit] = record;
+      // A verbatim non-standard Senado label parses to nothing, so it is never searched elsewhere.
       if (!camaraId) tuple = parseBillIdentifier(record.row.identifier);
     } else if ('error' in result) failures.set(explicit, result.error);
   }
@@ -344,64 +345,69 @@ export async function resolveBill(
       const candidate = top[0];
       if (candidate) records.senado = candidate.record;
     }
+  }
 
-    if (targets.includes('camara') && explicit !== 'camara') {
-      const candidates = new Map<string, { row: BillRow; match: BillMatch; score: number }>();
-      for (const row of listed.get('camara') ?? []) {
-        candidates.set(row.id, {
-          row,
-          match: { identifier: exact.canonical, basis: 'exact_identifier' },
-          score: 0,
-        });
-      }
-      const aliases = [...senateAliases(records.senado, 'camara').values()];
-      for (let index = 0; index < aliases.length; index += 4) {
-        await Promise.all(
-          aliases.slice(index, index + 4).map(async ({ tuple: alias, basis, score }) => {
-            trials.camara.add(alias.canonical);
-            const result =
-              alias.canonical === exact.canonical && listed.has('camara')
-                ? { value: listed.get('camara') }
-                : await attempt(ctx, () => exactRows(ctx, 'camara', alias, signal));
-            if (!result.value) {
-              if ('error' in result) failures.set('camara', result.error);
-              return;
+  /**
+   * Câmara candidates come from the exact identifier and from the Câmara numbers the Senado record
+   * publishes. A Senado record without a canonical tuple reaches Câmara through those numbers only.
+   */
+  if (targets.includes('camara') && explicit !== 'camara') {
+    const candidates = new Map<string, { row: BillRow; match: BillMatch; score: number }>();
+    // Exact rows carry the canonical identifier they were selected by.
+    for (const row of listed.get('camara') ?? []) {
+      candidates.set(row.id, {
+        row,
+        match: { identifier: row.identifier, basis: 'exact_identifier' },
+        score: 0,
+      });
+    }
+    const aliases = [...senateAliases(records.senado, 'camara').values()];
+    for (let index = 0; index < aliases.length; index += 4) {
+      await Promise.all(
+        aliases.slice(index, index + 4).map(async ({ tuple: alias, basis, score }) => {
+          trials.camara.add(alias.canonical);
+          const result =
+            alias.canonical === tuple?.canonical && listed.has('camara')
+              ? { value: listed.get('camara') }
+              : await attempt(ctx, () => exactRows(ctx, 'camara', alias, signal));
+          if (!result.value) {
+            if ('error' in result) failures.set('camara', result.error);
+            return;
+          }
+          for (const row of result.value) {
+            const previous = candidates.get(row.id);
+            if (
+              !previous ||
+              previous.score < score ||
+              (previous.score === score && previous.match.identifier > alias.canonical)
+            ) {
+              candidates.set(row.id, {
+                row,
+                match: { identifier: alias.canonical, basis },
+                score,
+              });
             }
-            for (const row of result.value) {
-              const previous = candidates.get(row.id);
-              if (
-                !previous ||
-                previous.score < score ||
-                (previous.score === score && previous.match.identifier > alias.canonical)
-              ) {
-                candidates.set(row.id, {
-                  row,
-                  match: { identifier: alias.canonical, basis },
-                  score,
-                });
-              }
-            }
-          }),
+          }
+        }),
+      );
+    }
+    const score = Math.max(...[...candidates.values()].map((candidate) => candidate.score));
+    const top = [...candidates.values()].filter((candidate) => candidate.score === score);
+    if (top.length > 1) ambiguous(top.map(({ row }) => row));
+    const candidate = top[0];
+    // An unavailable alias can override a match or make it ambiguous.
+    if (candidate && !failures.has('camara')) {
+      const result = await attempt(ctx, () =>
+        detail(ctx, 'camara', candidate.row.id, candidate.match, signal),
+      );
+      if (result.value && result.value.row.identifier === candidate.match.identifier) {
+        records.camara = result.value;
+      } else
+        failures.set(
+          'camara',
+          result.error ??
+            serviceUnavailable('Câmara listed a proposition whose detail is unavailable.'),
         );
-      }
-      const score = Math.max(...[...candidates.values()].map((candidate) => candidate.score));
-      const top = [...candidates.values()].filter((candidate) => candidate.score === score);
-      if (top.length > 1) ambiguous(top.map(({ row }) => row));
-      const candidate = top[0];
-      // An unavailable alias can override a match or make it ambiguous.
-      if (candidate && !failures.has('camara')) {
-        const result = await attempt(ctx, () =>
-          detail(ctx, 'camara', candidate.row.id, candidate.match, signal),
-        );
-        if (result.value && result.value.row.identifier === candidate.match.identifier) {
-          records.camara = result.value;
-        } else
-          failures.set(
-            'camara',
-            result.error ??
-              serviceUnavailable('Câmara listed a proposition whose detail is unavailable.'),
-          );
-      }
     }
   }
 

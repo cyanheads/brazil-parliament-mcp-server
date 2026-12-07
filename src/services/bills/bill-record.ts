@@ -17,7 +17,9 @@ export const billRowSchema = z
     id: z.string().describe('Chamber-specific proposition or process ID.'),
     identifier: z
       .string()
-      .describe('Reusable bill citation or Câmara proposition selector, such as camara:2645231.'),
+      .describe(
+        'Reusable bill citation or Câmara proposition selector, such as camara:2645231. A Senado label that is not a TYPE NUMBER/YEAR citation, such as RQS 11A/2019, is returned verbatim; select that record by chamber and id.',
+      ),
     published_identifier: z
       .string()
       .optional()
@@ -201,11 +203,25 @@ export const senadoListRow = z.object({
   ]),
 });
 
+/**
+ * Read a Senado label that is not a TYPE NUMBER/YEAR citation (`RQS 11A/2019`, `RQS S/NRO/2000`,
+ * `AV. 134/1990`) verbatim, typed by the detail sigla or the label's leading token. Such a label
+ * is never a cross-chamber alias or a vote selector; callers reach the record by chamber and ID.
+ */
+function verbatimLabel(
+  label: string,
+  sigla: string | undefined,
+): Pick<BillRow, 'identifier' | 'type'> {
+  const identifier = label.trim();
+  return { identifier, type: sigla?.trim() || (identifier.split(/\s/u)[0] ?? identifier) };
+}
+
 /** Project a Senado process using a detail tuple or the canonical part of its published label. */
 export function senadoBill(
   raw: z.infer<typeof senadoListRow>,
-  detailTuple?: BillIdentifier,
+  detail: { tuple?: BillIdentifier | undefined; sigla?: string | undefined } = {},
 ): BillRow {
+  const detailTuple = detail.tuple;
   const published = raw.identificacao ? parseBillIdentifier(raw.identificacao, true) : undefined;
   if (
     published?.reissue &&
@@ -218,7 +234,14 @@ export function senadoBill(
     throw serviceUnavailable('Senado returned conflicting bill and reissue identifiers.');
   }
   const tuple = published?.reissue ? published : (detailTuple ?? published);
-  if (!raw.id || !tuple)
+  const label = tuple
+    ? {
+        identifier: tuple.canonical,
+        published_identifier: raw.identificacao !== tuple.canonical ? raw.identificacao : undefined,
+        type: tuple.type,
+      }
+    : raw.identificacao && verbatimLabel(raw.identificacao, detail.sigla);
+  if (!raw.id || !label)
     throw serviceUnavailable('Senado returned a process without a usable bill identifier.');
   const norm = raw.normaGerada;
   const generated =
@@ -239,9 +262,7 @@ export function senadoBill(
   return {
     chamber: 'senado',
     id: raw.id,
-    identifier: tuple.canonical,
-    published_identifier: raw.identificacao !== tuple.canonical ? raw.identificacao : undefined,
-    type: tuple.type,
+    ...label,
     summary: raw.ementa,
     presented_on: raw.dataApresentacao,
     source_url: `${billSources.senado}/${raw.id}`,

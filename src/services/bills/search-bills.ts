@@ -361,6 +361,11 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     notices.push(
       'Câmara is unavailable. Restart at offset 0 with chamber=senado to page Senado results.',
     );
+  // A surviving failure means one chamber of a combined search answered and the other did not.
+  else if (failures.length)
+    notices.push(
+      `${camara ? 'Senado' : 'Câmara'} is temporarily unavailable. Coverage identifies the available results.`,
+    );
   return {
     items,
     offset,

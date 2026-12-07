@@ -36,7 +36,9 @@ const relatedSchema = z
     relation: z
       .string()
       .optional()
-      .describe('Explicit relationship, including direction when applicable.'),
+      .describe(
+        'Explicit relationship, including direction when applicable. A Senado attachment appends its published period, such as Tramitação conjunta (2023-08-16 to 2024-02-21), (from 2023-08-16), or (until 2024-02-21).',
+      ),
     source_url: z.string().optional().describe('Published related record URL.'),
   })
   .describe('A bill linked to this stage.');
@@ -200,6 +202,8 @@ const senadoAttachmentSchema = z.object({
   id: upstreamId,
   identificacao: upstreamText,
   tipoApensamento: upstreamText,
+  dataApensamento: upstreamText,
+  dataDesapensamento: upstreamText,
   url: upstreamText,
 });
 const senadoAuthorSchema = z.object({
@@ -250,16 +254,14 @@ export type SenadoDetail = z.infer<typeof senadoDetailSchema>;
 
 /** Project a Senado detail using its document and content metadata. */
 export function senadoDetailBill(raw: SenadoDetail) {
-  const detailTuple = parseBillIdentifier(
-    `${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`,
-  );
+  const tuple = parseBillIdentifier(`${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`);
   return senadoBill(
     {
       ...raw,
       ementa: raw.conteudo?.ementa,
       dataApresentacao: raw.documento?.dataApresentacao,
     },
-    detailTuple,
+    { tuple, sigla: raw.sigla },
   );
 }
 
@@ -268,12 +270,49 @@ export function relatedIdentifier(raw: z.infer<typeof senadoRelationSchema>) {
   return parseBillIdentifier(`${raw.sigla ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`);
 }
 
+/** Display a cross-reference: canonical when it parses, else the verbatim SIGLA NUMERO/ANO tuple. */
+function relatedLabel(raw: z.infer<typeof senadoRelationSchema>): string | undefined {
+  const { sigla, numero, ano } = raw;
+  return (
+    relatedIdentifier(raw)?.canonical ??
+    (sigla && numero && ano ? `${sigla.trim()} ${numero.trim()}/${ano.trim()}` : undefined)
+  );
+}
+
+/** Keep the published attachment period in the relation, so each period stays its own row. */
+function attachmentRelation(raw: z.infer<typeof senadoAttachmentSchema>): string {
+  const relation = raw.tipoApensamento ?? 'attached_to';
+  const { dataApensamento: from, dataDesapensamento: until } = raw;
+  if (from && until) return `${relation} (${from} to ${until})`;
+  if (from) return `${relation} (from ${from})`;
+  if (until) return `${relation} (until ${until})`;
+  return relation;
+}
+
+/**
+ * Drop a row that equals an earlier one in every projected field, keeping source order. Both
+ * APIs list some rows more than once; rows differing in any field a caller sees stay separate.
+ */
+export function distinctRows<T extends Record<string, string | undefined>>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const key = JSON.stringify(
+      Object.entries(row)
+        .filter(([, value]) => value !== undefined)
+        .toSorted(([first], [second]) => (first < second ? -1 : 1)),
+    );
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Câmara principal URLs carry an explicit attachment direction. */
 export function camaraAttachment(url: string | undefined): RelatedBill[] {
   return url ? [{ id: idFromUrl(url), relation: 'attached_to', source_url: url }] : [];
 }
 
-/** Project Senado's published authors, relationships and steps. */
+/** Project Senado's published authors, relationships and steps, each distinct row once. */
 export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
   const authors = raw.documento?.autoria?.map(
     (author): BillAuthor => ({
@@ -289,7 +328,7 @@ export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
     ? raw.processosRelacionados?.map(
         (row): RelatedBill => ({
           id: row.idOutroProcesso,
-          identifier: relatedIdentifier(row)?.canonical,
+          identifier: relatedLabel(row),
           relation: row.tipoRelacao,
           source_url: row.url,
         }),
@@ -300,7 +339,7 @@ export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
         (row): RelatedBill => ({
           id: row.id,
           identifier: row.identificacao,
-          relation: row.tipoApensamento ?? 'attached_to',
+          relation: attachmentRelation(row),
           source_url: row.url,
         }),
       )
@@ -317,7 +356,14 @@ export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
       }),
     ),
   );
-  return { authors, related, attached, steps };
+  const distinct = <T extends Record<string, string | undefined>>(rows: T[] | undefined) =>
+    rows && distinctRows(rows);
+  return {
+    authors: distinct(authors),
+    related: distinct(related),
+    attached: distinct(attached),
+    steps: distinct(steps),
+  };
 }
 
 /** Sort histories newest first, retaining source order when date and native sequence tie. */
