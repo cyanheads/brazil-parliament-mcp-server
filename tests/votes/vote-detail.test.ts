@@ -10,6 +10,8 @@ import {
   upstream,
   wireText,
 } from '../members/contract-fixtures.js';
+import capturedDay from './fixtures/senado-orientacao-bancada-20241212.json' with { type: 'json' };
+import capturedVotes from './fixtures/senado-votacao-442701.json' with { type: 'json' };
 
 const session = `${senado}/votacao`;
 const day = '2042-03-02';
@@ -525,6 +527,303 @@ it.each([
   expect(JSON.stringify(result.structuredContent)).not.toContain('"orientations":');
   if (status === 403)
     expect(wireText(result)).toContain('Vote detail sources unavailable for orientations.');
+});
+
+const capturedSession = `${session}?codigoSessao=442701`;
+const capturedOrientation = `${senado}/plenario/votacao/orientacaoBancada/20241212/20241212`;
+const unavailableNotice = 'Vote detail sources unavailable for orientations.';
+const ok = { section: 'orientations', status: 'ok' } as const;
+
+it.each([
+  { vote: 6898, rows: 12, yes: 40, no: 28, abstain: 0 },
+  { vote: 6899, rows: 13, yes: 49, no: 19, abstain: 0 },
+  { vote: 6900, rows: 13, yes: 33, no: 32, abstain: 1 },
+  { vote: 6901, rows: 12, yes: 29, no: 33, abstain: 1 },
+  { vote: 6902, rows: 13, yes: 37, no: 24, abstain: 0 },
+])(
+  'joins captured Senado orientations to 442701/$vote beside a day-mate row without a position',
+  async ({ vote, rows, yes, no, abstain }) => {
+    upstream(
+      route(session, capturedVotes, { query: { codigoSessao: '442701' } }),
+      route(capturedOrientation, capturedDay),
+    );
+    const sequence = capturedVotes.find(
+      (row) => row.codigoSessaoVotacao === vote,
+    )?.sequencialVotacao;
+    const orientations = (
+      capturedDay.votacoes.find((entry) => entry.sequencialVotacao === sequence)
+        ?.orientacoesLideranca ?? []
+    ).flatMap(({ partido, voto, dataHora }) =>
+      voto === null ? [] : [{ group: partido, position_code: voto, date: dataHora }],
+    );
+    expect(orientations).toHaveLength(rows);
+    const result = await runToolContract(getVoteTool, {
+      chamber: 'senado',
+      id: `442701/${vote}`,
+      limit: 2,
+    });
+    const rendered = success(
+      result,
+      {
+        found: true,
+        sources: [capturedSession, capturedOrientation],
+        vote: {
+          id: `442701/${vote}`,
+          orientations,
+          published_tallies: [
+            { source: capturedSession, yes: null, no: null, abstain: null },
+            {
+              source: capturedOrientation,
+              yes,
+              no,
+              abstain,
+              obstruction: 0,
+              quorum_initial: 72,
+              quorum_final: 72,
+            },
+          ],
+          section_coverage: [{ section: 'members', status: 'ok' }, ok],
+        },
+      },
+      [capturedOrientation, '"quorum_initial" ` ` 72', `"yes" \` \` ${yes}`],
+    );
+    expect(rendered.match(/` "group" `/g)).toHaveLength(rows);
+    expect(rendered).not.toContain(unavailableNotice);
+    const omission = 'Orientations omit NOVO, published by Senado without a position.';
+    if (vote === 6900) {
+      expect(
+        (result.structuredContent as { vote: { orientations: { group: string }[] } }).vote
+          .orientations,
+      ).toMatchObject(
+        [
+          'PSD',
+          'Governo',
+          'PP',
+          'PDT',
+          'Podemos',
+          'Oposição',
+          'PSB',
+          'Republica',
+          'PT',
+          'UNIÃO',
+          'PL',
+          'Minoria',
+          'MDB',
+        ].map((group) => ({ group })),
+      );
+      expect(result.structuredContent).toMatchObject({ notice: expect.stringContaining(omission) });
+      expect(rendered).toContain(omission);
+      expect(rendered).not.toContain('` "group" ` ` "NOVO" `');
+    } else {
+      expect(JSON.stringify(result.structuredContent)).not.toContain('Orientations omit');
+      expect(rendered).not.toContain('Orientations omit');
+    }
+  },
+);
+
+const target = { dataInicioVotacao: `${day}T09:00:00`, sequencialVotacao: 89 };
+const leaderDate = `${day}T10:00:00`;
+const leader = { partido: 'PX', voto: 'Sim', dataHora: leaderDate };
+const matched = {
+  ...target,
+  qtdVotosSim: 8,
+  qtdVotosNao: 3,
+  quorumInicial: 12,
+  quorumFinal: 15,
+  orientacoesLideranca: [leader],
+};
+const sibling = { ...target, sequencialVotacao: 90 };
+const unreadable: [string, unknown][] = [
+  ['a null entry', null],
+  ['a string entry', 'votação'],
+  ['an array entry', []],
+  ['a null sequence', { ...target, sequencialVotacao: null }],
+  ['a non-numeric sequence', { ...target, sequencialVotacao: 'x89' }],
+  ['an object sequence', { ...target, sequencialVotacao: { codigo: 89 } }],
+  ['a missing start date', { sequencialVotacao: 89 }],
+  ['a non-ISO start date', { ...target, dataInicioVotacao: '02/03/2042 09:00' }],
+  ['a numeric start date', { ...target, dataInicioVotacao: 20420302 }],
+];
+const malformed: [string, Record<string, unknown>][] = [
+  ['a string count', { qtdVotosSim: '8' }],
+  ['a negative count', { qtdVotosNao: -1 }],
+  ['non-array leadership rows', { orientacoesLideranca: 'PX: Sim' }],
+  ['a null party', { orientacoesLideranca: [{ ...leader, partido: null }] }],
+  ['a numeric position', { orientacoesLideranca: [{ ...leader, voto: 7 }] }],
+  [
+    'a row without a position key',
+    { orientacoesLideranca: [{ partido: 'PX', dataHora: leaderDate }] },
+  ],
+];
+
+it.each<{ name: string; body: unknown; status: 'ok' | 'unavailable' | 'not_published' }>([
+  ...malformed.map(([label, fields]) => ({
+    name: `a malformed sibling with ${label}`,
+    body: { votacoes: [{ ...sibling, ...fields }, matched] },
+    status: 'ok' as const,
+  })),
+  {
+    name: 'a malformed same-sequence entry from another day',
+    body: {
+      votacoes: [{ ...target, dataInicioVotacao: '2042-03-01T09:00:00', quorumFinal: -1 }, matched],
+    },
+    status: 'ok',
+  },
+  ...unreadable.map(([label, entry]) => ({
+    name: `an unreadable sibling with ${label} beside the match`,
+    body: { votacoes: [matched, entry] },
+    status: 'ok' as const,
+  })),
+  ...malformed.map(([label, fields]) => ({
+    name: `a matched entry with ${label}`,
+    body: { votacoes: [sibling, { ...matched, ...fields }] },
+    status: 'unavailable' as const,
+  })),
+  ...unreadable.map(([label, entry]) => ({
+    name: `no readable match beside ${label}`,
+    body: { votacoes: [sibling, entry] },
+    status: 'unavailable' as const,
+  })),
+  { name: 'an array body', body: [matched], status: 'unavailable' },
+  { name: 'a string votacoes field', body: { votacoes: 'votação' }, status: 'unavailable' },
+  { name: 'a missing votacoes field', body: {}, status: 'unavailable' },
+  { name: 'a null votacoes field', body: { votacoes: null }, status: 'not_published' },
+  { name: 'an empty day', body: { votacoes: [] }, status: 'not_published' },
+  { name: 'only another sequence', body: { votacoes: [sibling] }, status: 'not_published' },
+  {
+    name: 'only the same sequence on another day',
+    body: { votacoes: [{ ...matched, dataInicioVotacao: '2042-03-01T09:00:00' }] },
+    status: 'not_published',
+  },
+  {
+    name: 'only a malformed entry for another sequence',
+    body: { votacoes: [{ ...sibling, quorumFinal: -1 }] },
+    status: 'not_published',
+  },
+])('decodes the Senado orientation day per entry: $name', async ({ body, status }) => {
+  upstream(route(session, [open]), route(orientation, body));
+  const result = await runToolContract(getVoteTool, { chamber: 'senado', id: '31/7' });
+  const sessionTally = { source: `${session}?codigoSessao=31` };
+  const coverage = [
+    { section: 'members', status: 'ok' },
+    { section: 'orientations', status },
+  ];
+  if (status === 'ok') {
+    const rendered = success(
+      result,
+      {
+        vote: {
+          orientations: [{ group: 'PX', position_code: 'Sim', date: leaderDate }],
+          published_tallies: [
+            sessionTally,
+            { source: orientation, yes: 8, no: 3, quorum_initial: 12, quorum_final: 15 },
+          ],
+          section_coverage: coverage,
+        },
+      },
+      ['` "group" ` ` "PX" `', leaderDate, '"quorum_final" ` ` 15'],
+    );
+    expect(rendered.match(/` "group" `/g)).toHaveLength(1);
+    expect(rendered).not.toContain(unavailableNotice);
+    return;
+  }
+  const rendered = success(
+    result,
+    { vote: { published_tallies: [sessionTally], section_coverage: coverage } },
+    [`"status" \` \` "${status}"`],
+  );
+  expect(JSON.stringify(result.structuredContent)).not.toContain('"orientations":');
+  expect(rendered).not.toContain('- ` "orientations" `');
+  if (status === 'unavailable') expect(rendered).toContain(unavailableNotice);
+  else expect(rendered).not.toContain(unavailableNotice);
+});
+
+it('keeps an open vote matched to an entry without leadership rows', async () => {
+  upstream(
+    route(session, [open]),
+    route(orientation, { votacoes: [{ ...matched, orientacoesLideranca: null }] }),
+  );
+  const result = await runToolContract(getVoteTool, { chamber: 'senado', id: '31/7' });
+  const rendered = success(
+    result,
+    {
+      vote: {
+        published_tallies: [{}, { source: orientation, yes: 8, quorum_final: 15 }],
+        section_coverage: [{ section: 'members', status: 'ok' }, ok],
+      },
+    },
+    ['"quorum_final" ` ` 15'],
+  );
+  expect(JSON.stringify(result.structuredContent)).not.toContain('"orientations":');
+  expect(rendered).not.toContain('- ` "orientations" `');
+  expect(rendered).not.toContain(unavailableNotice);
+});
+
+it.each([
+  {
+    name: 'some rows',
+    rows: [
+      leader,
+      { ...leader, partido: 'PY', voto: null },
+      { ...leader, partido: 'PZ', voto: null },
+      { ...leader, partido: 'PY', voto: null },
+    ],
+    orientations: [{ group: 'PX', position_code: 'Sim', date: leaderDate }],
+  },
+  {
+    name: 'every row',
+    rows: [
+      { ...leader, partido: 'PY', voto: null },
+      { ...leader, partido: 'PZ', voto: null },
+    ],
+    orientations: [],
+  },
+])(
+  'omits Senado leadership rows without a position when $name lack one',
+  async ({ rows, orientations }) => {
+    upstream(
+      route(session, [open]),
+      route(orientation, { votacoes: [{ ...matched, orientacoesLideranca: rows }] }),
+    );
+    const result = await runToolContract(getVoteTool, { chamber: 'senado', id: '31/7' });
+    const omission = 'Orientations omit PY, PZ, published by Senado without a position.';
+    const rendered = success(
+      result,
+      {
+        notice: expect.stringContaining(omission),
+        vote: {
+          orientations,
+          published_tallies: [{}, { source: orientation, yes: 8, no: 3, quorum_final: 15 }],
+          section_coverage: [{ section: 'members', status: 'ok' }, ok],
+        },
+      },
+      [omission, '"quorum_final" ` ` 15'],
+    );
+    expect(rendered.match(/` "group" `/g) ?? []).toHaveLength(orientations.length);
+    if (orientations.length === 0) expect(rendered).toContain('` "orientations" ` ` [] `');
+    for (const party of ['PY', 'PZ'])
+      expect(rendered).not.toContain(`\` "group" \` \` "${party}" \``);
+    expect(rendered).not.toContain(unavailableNotice);
+  },
+);
+
+it('escapes a Senado party name in the omission notice so content[] reads back as published', async () => {
+  upstream(
+    route(session, [open]),
+    route(orientation, {
+      votacoes: [
+        {
+          ...matched,
+          orientacoesLideranca: [leader, { ...leader, partido: '*Bloco* <b>', voto: null }],
+        },
+      ],
+    }),
+  );
+  const result = await runToolContract(getVoteTool, { chamber: 'senado', id: '31/7' });
+  success(result, { vote: { orientations: [{ group: 'PX' }], section_coverage: [{}, ok] } }, [
+    '> Unrecognized vote codes are listed under other. Orientations omit \\*Bloco\\* \\<b>,',
+  ]);
+  expect(wireText(result)).not.toContain('omit *Bloco*');
 });
 
 it.each([

@@ -1,6 +1,7 @@
 /** @fileoverview Full roll counts, vote details, and leadership orientations. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
+import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { type Chamber, clampLimit, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { upstreamId, upstreamText } from '../bills/bill-record.js';
 import {
@@ -109,31 +110,29 @@ const camaraOrientationWire = z.object({
   codPartidoBloco: upstreamId,
   orientacaoVoto: z.string(),
 });
-const senateOrientationWire = z.object({
-  votacoes: z
+const senateOrientationDay = z.object({ votacoes: z.array(z.unknown()).nullable() });
+const senateOrientationKeys = z.object({
+  dataInicioVotacao: upstreamText,
+  sequencialVotacao: upstreamId,
+});
+const senateOrientationEntry = z.object({
+  qtdVotosSim: count.nullish(),
+  qtdVotosNao: count.nullish(),
+  qtdVotosAbstencao: count.nullish(),
+  qtdObstrucoes: count.nullish(),
+  quorumInicial: count.nullish(),
+  quorumFinal: count.nullish(),
+  orientacoesLideranca: z
     .array(
       z.object({
-        dataInicioVotacao: upstreamText,
-        sequencialVotacao: upstreamId,
-        qtdVotosSim: count.nullish(),
-        qtdVotosNao: count.nullish(),
-        qtdVotosAbstencao: count.nullish(),
-        qtdObstrucoes: count.nullish(),
-        quorumInicial: count.nullish(),
-        quorumFinal: count.nullish(),
-        orientacoesLideranca: z
-          .array(
-            z.object({
-              partido: z.string(),
-              voto: z.string(),
-              dataHora: upstreamText,
-            }),
-          )
-          .nullish(),
+        partido: z.string(),
+        voto: z.string().nullable(),
+        dataHora: upstreamText,
       }),
     )
-    .nullable(),
+    .nullish(),
 });
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 const missing = 'Call brparl_search_votes with the chamber, date, or bill to find the vote ID.';
 
 interface MemberFilters {
@@ -200,6 +199,33 @@ function found(
     ...(vote ? { vote } : { guidance: missing }),
     ...(nextOffset !== undefined && { next_offset: nextOffset }),
   };
+}
+
+/**
+ * Indexes one day's Senado orientation entries by start date and vote sequence. Each entry
+ * decodes alone, so a malformed entry fails only its own vote; an entry whose keys can't be
+ * read may belong to any vote, so it is only flagged.
+ */
+function senateOrientationEntries(data: unknown) {
+  const { votacoes } = voteDecode(senateOrientationDay, data, 'Senado /orientacaoBancada');
+  const entries: {
+    day: string;
+    sequence: string;
+    entry?: z.infer<typeof senateOrientationEntry>;
+  }[] = [];
+  let unreadable = false;
+  for (const value of votacoes ?? []) {
+    const keys = senateOrientationKeys.safeParse(value).data;
+    const day = keys?.dataInicioVotacao?.split('T')[0];
+    const sequence = keys?.sequencialVotacao;
+    if (!sequence || !day || !isoDay.test(day)) {
+      unreadable = true;
+      continue;
+    }
+    const entry = senateOrientationEntry.safeParse(value);
+    entries.push({ day, sequence, ...(entry.success && { entry: entry.data }) });
+  }
+  return { entries, unreadable };
 }
 
 async function section<T>(
@@ -339,38 +365,43 @@ async function senateDetail(
     const path = `/plenario/votacao/orientacaoBancada/${day}/${day}`;
     const endpoint = `${voteSources.orientations}/${day}/${day}`;
     sources.push(endpoint);
-    const records = await section(ctx, signal, () =>
+    const published = await section(ctx, signal, () =>
       cachedProjection(`votes:senado:orientations:${day}`, signal, async (signal) => {
         const { data, headers } = await senadoGet(ctx, path, undefined, { signal });
-        return {
-          data: voteDecode(senateOrientationWire, data, 'Senado /orientacaoBancada').votacoes ?? [],
-          headers,
-        };
+        return { data: senateOrientationEntries(data), headers };
       }),
     );
-    if (!records) orientationStatus = 'unavailable';
-    const matches = records?.filter(
-      (record) =>
-        record.sequencialVotacao === sequence &&
-        record.dataInicioVotacao?.split('T')[0] === row.date,
+    const matches = published?.entries.filter(
+      (record) => record.sequence === sequence && record.day === row.date,
     );
     const match = matches?.length === 1 ? matches[0] : undefined;
-    if (match) {
+    if (match?.entry) {
+      const { entry } = match;
+      const leaders = entry.orientacoesLideranca;
       orientationStatus = 'ok';
-      orientations = match.orientacoesLideranca?.map(({ partido, voto, dataHora }) => ({
-        group: partido,
-        position_code: voto,
-        date: dataHora,
-      }));
+      orientations = leaders?.flatMap(({ partido, voto, dataHora }) =>
+        voto === null ? [] : [{ group: partido, position_code: voto, date: dataHora }],
+      );
+      const silent = new Set(
+        leaders?.flatMap(({ partido, voto }) => (voto === null ? [partido] : [])),
+      );
+      // The notice renders as live Markdown, so the published party names are escaped.
+      if (silent.size)
+        notices.push(
+          `Orientations omit ${[...silent].map(escapeMarkdownInline).join(', ')}, published by Senado without a position.`,
+        );
       tally.push({
         source: endpoint,
-        yes: match.qtdVotosSim,
-        no: match.qtdVotosNao,
-        abstain: match.qtdVotosAbstencao,
-        obstruction: match.qtdObstrucoes,
-        quorum_initial: match.quorumInicial,
-        quorum_final: match.quorumFinal,
+        yes: entry.qtdVotosSim,
+        no: entry.qtdVotosNao,
+        abstain: entry.qtdVotosAbstencao,
+        obstruction: entry.qtdObstrucoes,
+        quorum_initial: entry.quorumInicial,
+        quorum_final: entry.quorumFinal,
       });
+    } else if (!matches || match || (matches.length === 0 && published?.unreadable)) {
+      // The day failed, its one match is malformed, or an entry with unreadable keys may be this vote.
+      orientationStatus = 'unavailable';
     }
   }
   if (row.secret === undefined)
