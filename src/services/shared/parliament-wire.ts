@@ -49,9 +49,9 @@ export function decode<T extends z.ZodType>(
   return decoded.data;
 }
 
-/** Fold Portuguese case and accents for comparisons. */
+/** Fold Portuguese case and accents for comparisons, in time linear in the input length. */
 export function fold(value: string): string {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+  return value.replace(/\p{M}/gu, '').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
 }
 
 /** Compare arbitrarily large nonnegative decimal identifiers exactly. */
