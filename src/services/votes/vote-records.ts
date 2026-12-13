@@ -1,17 +1,23 @@
 /** @fileoverview Validated Câmara and Senado vote projections. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { JsonRpcErrorCode, McpError, notFound } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import { billSources, positiveId, upstreamId, upstreamText } from '../bills/bill-record.js';
-import { type ParliamentQuery, senadoGet } from '../parliament-client.js';
+import { isNotFound, type ParliamentQuery, senadoGet } from '../parliament-client.js';
 import {
   classifyVotePosition,
   type VotePosition,
   votePositions,
 } from '../reference/vote-positions.js';
-import { fold } from '../shared/parliament-wire.js';
+import { collection, fold, upstreamShapeError, wrapped } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { type VoteRow, type voteBillSchema, voteIdentity, voteSources } from './vote-row.js';
+import {
+  committeeSiglaPattern,
+  type VoteRow,
+  type voteBillSchema,
+  voteIdentity,
+  voteSources,
+} from './vote-row.js';
 
 const text = z
   .string()
@@ -37,7 +43,7 @@ export type VoteMember = z.infer<typeof memberSchema>;
 /** Parse the vote route's envelope or row without reflecting upstream payloads. */
 export function voteDecode<T>(schema: z.ZodType<T>, data: unknown, route: string): T {
   const result = schema.safeParse(data);
-  if (!result.success) throw serviceUnavailable(`Unexpected vote response from ${route}.`);
+  if (!result.success) throw upstreamShapeError(`Unexpected vote response from ${route}.`);
   return result.data;
 }
 
@@ -56,7 +62,7 @@ export function camaraVoteCollection<T>(
     route,
   );
   if (envelope.links?.some(({ rel }) => rel === 'next')) {
-    throw serviceUnavailable(`Unexpected continuation on unpaged route ${route}.`);
+    throw upstreamShapeError(`Unexpected continuation on unpaged route ${route}.`);
   }
   return envelope.dados.map(project);
 }
@@ -101,7 +107,7 @@ export function camaraVoteBill(value: unknown): z.infer<typeof voteBillSchema> {
 export function camaraVoteRow(data: unknown): VoteRow {
   const raw = voteDecode(camaraWire, data, 'Câmara /votacoes');
   const identity = voteIdentity('camara', raw.id);
-  if (!identity) throw serviceUnavailable('Câmara /votacoes returned an invalid vote ID.');
+  if (!identity) throw upstreamShapeError('Câmara /votacoes returned an invalid vote ID.');
   const bodyId = raw.idOrgao ?? lastId(raw.uriOrgao);
   const object = raw.proposicaoObjeto;
   const structured = typeof object === 'object' ? camaraVoteBill(object) : undefined;
@@ -202,7 +208,7 @@ export function memberPosition(chamber: Chamber, code: string, attendanceOnly: b
 
 function senateVote(raw: z.infer<typeof senateWire>): SenateVote {
   const { codigoSessao: session, codigoSessaoVotacao: vote } = raw;
-  if (!session || !vote) throw serviceUnavailable('Senado /votacao returned an invalid vote ID.');
+  if (!session || !vote) throw upstreamShapeError('Senado /votacao returned an invalid vote ID.');
   const source = `${voteSources.senado}?codigoSessao=${session}`;
   const secrecy =
     typeof raw.votacaoSecreta === 'string' ? raw.votacaoSecreta.trim().toUpperCase() : undefined;
@@ -219,7 +225,7 @@ function senateVote(raw: z.infer<typeof senateWire>): SenateVote {
     const position = memberPosition('senado', code, secret !== false);
     if (!position) return [];
     if (!id || !name)
-      throw serviceUnavailable('Senado /votacao returned an incomplete member identity.');
+      throw upstreamShapeError('Senado /votacao returned an incomplete member identity.');
     const { known, ...classified } = position;
     return [
       {
@@ -278,4 +284,231 @@ export function senateVotes(ctx: Context, query: ParliamentQuery, signal: AbortS
       headers,
     };
   });
+}
+
+const committeeCount = z
+  .union([
+    z.int().nonnegative(),
+    z
+      .string()
+      .trim()
+      .transform((value) => (value === '' ? undefined : value))
+      .pipe(z.union([z.undefined(), z.string().regex(/^\d+$/).transform(Number)])),
+  ])
+  .nullish()
+  .transform((value) => (value === null ? null : value));
+
+const senateCommitteeMember = z.object({
+  CodigoParlamentar: upstreamId,
+  NomeParlamentar: upstreamText,
+  SiglaPartidoParlamentar: upstreamText,
+  SiglaUFParlamentar: upstreamText,
+  QualidadeVoto: text,
+});
+
+const senateCommitteeVoteWire = z.object({
+  CodigoVotacao: upstreamId,
+  CodigoReuniao: upstreamId,
+  DataHoraInicioReuniao: z.string().min(1),
+  CodigoColegiado: upstreamId,
+  SiglaColegiado: upstreamText,
+  NomeColegiado: upstreamText,
+  IdentificacaoMateria: upstreamText,
+  DescricaoVotacao: upstreamText,
+  TotalVotosSim: committeeCount,
+  TotalVotosNao: committeeCount,
+  TotalVotosAbstencao: committeeCount,
+  Votos: z.object({ Voto: collection(senateCommitteeMember).optional() }).nullish(),
+});
+
+const senateCommitteeEnvelope = z.object({
+  VotacoesComissao: z.object({
+    Votacoes: wrapped('Votacao', senateCommitteeVoteWire),
+  }),
+});
+
+export interface SenateCommitteeVote {
+  committeeSigla: string | undefined;
+  meeting: string;
+  members: { row: VoteMember; known: boolean }[] | undefined;
+  row: VoteRow;
+  vote: string;
+}
+
+const committeeShortCodes: Readonly<Record<string, VotePosition>> = {
+  S: 'yes',
+  N: 'no',
+  A: 'abstain',
+};
+
+function committeeMemberPosition(code: string) {
+  const normalized = fold(code.trim());
+  const position = committeeShortCodes[normalized] ?? classifyVotePosition('senado', code);
+  return {
+    position_code: code,
+    position: position ?? ('other' as const),
+    known: position !== undefined,
+  };
+}
+
+function senateCommitteeVote(
+  raw: z.infer<typeof senateCommitteeVoteWire>,
+  tallySource: string,
+): SenateCommitteeVote {
+  const { CodigoReuniao: meeting, CodigoVotacao: vote } = raw;
+  if (!meeting || !vote)
+    throw upstreamShapeError('Senado /votacaoComissao returned an invalid vote ID.');
+  const voteDate = raw.DataHoraInicioReuniao.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(voteDate))
+    throw upstreamShapeError('Senado /votacaoComissao returned an invalid meeting date.');
+  const publishedTally = {
+    source: tallySource,
+    yes: raw.TotalVotosSim,
+    no: raw.TotalVotosNao,
+    abstain: raw.TotalVotosAbstencao,
+  };
+  const rawVotes = raw.Votos?.Voto;
+  const members = rawVotes?.flatMap((member) => {
+    const { CodigoParlamentar: id, NomeParlamentar: name, QualidadeVoto: code } = member;
+    if (code === undefined || !code.trim()) return [];
+    if (!id || !name)
+      throw upstreamShapeError('Senado /votacaoComissao returned an incomplete member identity.');
+    const { known, ...classified } = committeeMemberPosition(code);
+    return [
+      {
+        row: {
+          id,
+          name,
+          party: member.SiglaPartidoParlamentar,
+          state: member.SiglaUFParlamentar,
+          ...classified,
+        },
+        known,
+      },
+    ];
+  });
+  return {
+    meeting,
+    vote,
+    committeeSigla: raw.SiglaColegiado,
+    members,
+    row: {
+      chamber: 'senado',
+      id: `${meeting}-${vote}`,
+      date: voteDate,
+      body:
+        raw.CodigoColegiado || raw.SiglaColegiado || raw.NomeColegiado
+          ? {
+              id: raw.CodigoColegiado,
+              sigla: raw.SiglaColegiado,
+              name: raw.NomeColegiado,
+            }
+          : undefined,
+      description: raw.DescricaoVotacao,
+      source_url: `${voteSources.senadoMeeting}/${meeting}`,
+      associated_bill: raw.IdentificacaoMateria
+        ? { identifier: raw.IdentificacaoMateria }
+        : undefined,
+      upstream_totals: [publishedTally.yes, publishedTally.no, publishedTally.abstain].some(
+        (value) => value !== undefined,
+      )
+        ? publishedTally
+        : undefined,
+    },
+  };
+}
+
+/** Read and cache one complete validated Senado committee vote scope. */
+export function senateCommitteeVotes(
+  ctx: Context,
+  path: string,
+  query: ParliamentQuery,
+  signal: AbortSignal,
+) {
+  const tallySource = `${voteSources.senadoCommittee}${path.replace(/^\/votacaoComissao/, '')}`;
+  return cachedProjection(
+    `votes:senado-committee:${path}:${JSON.stringify(query)}`,
+    signal,
+    async (loadSignal) => {
+      const { data, headers } = await senadoGet(ctx, path, query, { signal: loadSignal });
+      const parsed = voteDecode(senateCommitteeEnvelope, data, `Senado ${path}`);
+      return {
+        data: parsed.VotacoesComissao.Votacoes.map((item) =>
+          senateCommitteeVote(item, tallySource),
+        ),
+        headers,
+      };
+    },
+  );
+}
+
+const senateMeetingCommittee = z.object({ sigla: upstreamText });
+const senateMeetingEnvelope = z.object({
+  DetalheReuniao: z.object({
+    reuniao: z
+      .object({
+        codigo: upstreamId,
+        dataInicio: upstreamText,
+        colegiadoCriador: senateMeetingCommittee.nullish(),
+        colegiados: collection(senateMeetingCommittee).optional(),
+      })
+      .nullish(),
+  }),
+});
+
+/** Resolve a Senado committee meeting's date and committee abbreviations, returning undefined on miss. */
+export async function senateMeetingDetail(
+  ctx: Context,
+  meetingId: string,
+  signal: AbortSignal,
+): Promise<{ date: string; siglas: string[] } | undefined> {
+  const path = `/comissao/reuniao/${meetingId}`;
+  try {
+    const meeting = await cachedProjection(
+      `votes:senado-meeting:${meetingId}`,
+      signal,
+      async (loadSignal) => {
+        const { data, headers } = await senadoGet(ctx, path, undefined, {
+          signal: loadSignal,
+          allowEmpty: true,
+        });
+        // Throw on confirmed miss so nonexistent meeting IDs are never cached.
+        if (data === null) throw notFound(`Senado has no meeting with ID ${meetingId}.`);
+        const parsed = voteDecode(senateMeetingEnvelope, data, 'Senado /comissao/reuniao');
+        const detail = parsed.DetalheReuniao.reuniao;
+        if (!detail) throw notFound(`Senado has no meeting with ID ${meetingId}.`);
+        if (detail.codigo && detail.codigo !== meetingId) {
+          throw upstreamShapeError('Senado /comissao/reuniao returned a different meeting ID.');
+        }
+        const date = detail.dataInicio?.slice(0, 10);
+        const siglas = [
+          ...new Set(
+            [
+              detail.colegiadoCriador?.sigla,
+              ...(detail.colegiados ?? []).map((entry) => entry.sigla),
+            ]
+              .map((sigla) => sigla?.trim().toUpperCase())
+              .filter(
+                (sigla): sigla is string =>
+                  sigla !== undefined && committeeSiglaPattern.test(sigla),
+              ),
+          ),
+        ];
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || siglas.length === 0) {
+          throw upstreamShapeError(
+            'Senado /comissao/reuniao did not return a committee and date for the meeting.',
+          );
+        }
+        return { data: { date, siglas }, headers };
+      },
+    );
+    return meeting;
+  } catch (error) {
+    if (
+      isNotFound(error) ||
+      (error instanceof McpError && error.code === JsonRpcErrorCode.NotFound)
+    )
+      return undefined;
+    throw error;
+  }
 }

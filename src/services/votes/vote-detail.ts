@@ -1,6 +1,6 @@
 /** @fileoverview Full roll counts, vote details, and leadership orientations. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
+import { validationError } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { type Chamber, clampLimit, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { upstreamId, upstreamText } from '../bills/bill-record.js';
@@ -12,7 +12,12 @@ import {
   startOperation,
 } from '../parliament-client.js';
 import { type VotePosition, votePositions } from '../reference/vote-positions.js';
-import { fold } from '../shared/parliament-wire.js';
+import {
+  fold,
+  normalizePartyFilter,
+  normalizeStateFilter,
+  upstreamShapeError,
+} from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
   camaraVoteBill,
@@ -20,6 +25,8 @@ import {
   camaraVoteRow,
   memberPosition,
   memberSchema,
+  senateCommitteeVotes,
+  senateMeetingDetail,
   senateVotes,
   type VoteMember,
   voteDecode,
@@ -260,7 +267,7 @@ async function camaraDetail(
     const { data, headers } = await camaraGet(ctx, path, undefined, { signal });
     const envelope = voteDecode(z.object({ dados: z.unknown() }), data, 'Câmara /votacoes');
     const row = camaraVoteRow(envelope.dados);
-    if (row.id !== id) throw serviceUnavailable('Câmara /votacoes returned a different vote ID.');
+    if (row.id !== id) throw upstreamShapeError('Câmara /votacoes returned a different vote ID.');
     const { proposicoesAfetadas } = voteDecode(
       z.object({
         proposicoesAfetadas: z.array(z.unknown()).nullish(),
@@ -292,7 +299,7 @@ async function camaraDetail(
         'Câmara /votacoes/{id}/votos',
       );
       if (!member.id)
-        throw serviceUnavailable('Câmara /votacoes/{id}/votos returned an invalid deputy ID.');
+        throw upstreamShapeError('Câmara /votacoes/{id}/votos returned an invalid deputy ID.');
       const { known, ...position } = memberPosition('camara', tipoVoto, false);
       const row: VoteMember = {
         id: member.id,
@@ -350,7 +357,7 @@ async function senateDetail(
     ({ row }) => row.id === id,
   );
   if (candidates.length > 1)
-    throw serviceUnavailable('Senado /votacao returned duplicate IDs for the requested vote.');
+    throw upstreamShapeError('Senado /votacao returned duplicate IDs for the requested vote.');
   const candidate = candidates[0];
   if (!candidate) return found('senado', undefined, [source]);
   const { row, members, sequence } = candidate;
@@ -431,6 +438,63 @@ async function senateDetail(
   );
 }
 
+async function senateCommitteeDetail(
+  ctx: Context,
+  signal: AbortSignal,
+  meetingId: string,
+  id: string,
+  filters: MemberPage,
+  notices: string[],
+) {
+  const meetingSource = `${voteSources.senadoMeeting}/${meetingId}`;
+  const meeting = await senateMeetingDetail(ctx, meetingId, signal);
+  if (!meeting) return found('senado', undefined, [meetingSource]);
+
+  const day = meeting.date.replaceAll('-', '');
+  const sources = [meetingSource];
+  let matched: Awaited<ReturnType<typeof senateCommitteeVotes>>[number] | undefined;
+  for (const sigla of meeting.siglas) {
+    const path = `/votacaoComissao/comissao/${encodeURIComponent(sigla)}`;
+    sources.push(`${voteSources.senadoCommittee}/comissao/${encodeURIComponent(sigla)}`);
+    const rows = await senateCommitteeVotes(ctx, path, { dataInicio: day, dataFim: day }, signal);
+    const candidates = rows.filter(({ row }) => row.id === id);
+    if (candidates.length > 1) {
+      throw upstreamShapeError(
+        'Senado /votacaoComissao returned duplicate IDs for the requested vote.',
+      );
+    }
+    if (candidates[0]) {
+      matched = candidates[0];
+      break;
+    }
+  }
+  if (!matched) return found('senado', undefined, sources);
+
+  const { row, members } = matched;
+  const roll = members && publishedRoll(members, filters, true);
+  if (roll?.hasUnknown) notices.push('Unrecognized vote codes are listed under other.');
+  if (filters.state && members?.length && members.every(({ row: entry }) => !entry.state)) {
+    notices.push(
+      'Senado committee vote records do not publish senator state abbreviations, so the state filter matched no rows.',
+    );
+  }
+  return found(
+    'senado',
+    {
+      ...row,
+      members_listed: 'voters_only',
+      ...roll?.roll,
+      published_tallies: row.upstream_totals ? [row.upstream_totals] : undefined,
+      section_coverage: [
+        { section: 'members', status: members ? 'ok' : 'not_published' },
+        { section: 'orientations', status: 'not_published' },
+      ],
+    },
+    sources,
+    roll?.nextOffset,
+  );
+}
+
 /** Retrieves one exact vote and filters and pages members after counting the public roll. */
 export async function getVote(
   ctx: Context,
@@ -444,18 +508,22 @@ export async function getVote(
   const identity = voteIdentity(input.chamber, input.id);
   if (!identity) {
     throw validationError(
-      'Pass a Câmara item-sequence ID or a Senado session/session-vote ID matching chamber to brparl_get_vote.',
+      'Pass a Câmara item-sequence ID, a Senado session/session-vote ID, or a Senado committee meeting-vote ID matching chamber to brparl_get_vote.',
       { reason: 'vote_id_format' },
     );
   }
+  const party = normalizePartyFilter(input.party, 'brparl_get_vote');
+  const state = normalizeStateFilter(input.state, 'brparl_get_vote');
   const signal = startOperation(ctx);
   const { limit, notice } = clampLimit(input.limit, defaultVoteMemberLimit, maxVoteMemberLimit);
-  const page = { ...input, limit, offset: input.offset ?? 0 };
+  const page = { ...input, party, state, limit, offset: input.offset ?? 0 };
   const notices = notice ? [notice] : [];
   const result =
-    input.chamber === 'camara'
+    identity.kind === 'camara'
       ? await camaraDetail(ctx, signal, identity.id, page, notices)
-      : await senateDetail(ctx, signal, identity.first, identity.id, page, notices);
+      : identity.kind === 'committee'
+        ? await senateCommitteeDetail(ctx, signal, identity.first, identity.id, page, notices)
+        : await senateDetail(ctx, signal, identity.first, identity.id, page, notices);
   const unavailable = result.vote?.section_coverage
     .filter(({ status }) => status === 'unavailable')
     .map(({ section }) => section);

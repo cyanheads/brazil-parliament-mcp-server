@@ -1,0 +1,135 @@
+{
+  "dados": [
+    {
+      "id": "2263390-81",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2263390-81",
+      "data": "2025-10-24",
+      "dataHoraRegistro": "2025-10-24T14:56:55",
+      "siglaOrgao": "CCP",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/186",
+      "uriEvento": null,
+      "proposicaoObjeto": null,
+      "uriProposicaoObjeto": null,
+      "descricao": "Realizar o encaminhamento do PL-4719/2020 à CCJC (tramitação simultânea), em razão da aprovação de requerimento de urgência.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2263390-82",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2263390-82",
+      "data": "2025-10-24",
+      "dataHoraRegistro": "2025-10-24T14:56:57",
+      "siglaOrgao": "CCP",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/186",
+      "uriEvento": null,
+      "proposicaoObjeto": null,
+      "uriProposicaoObjeto": null,
+      "descricao": "Realizar o encaminhamento do PL-4719/2020 à CFT (tramitação simultânea), em razão da aprovação de requerimento de urgência.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2263390-83",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2263390-83",
+      "data": "2025-10-24",
+      "dataHoraRegistro": "2025-10-24T14:56:58",
+      "siglaOrgao": "CCP",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/186",
+      "uriEvento": null,
+      "proposicaoObjeto": null,
+      "uriProposicaoObjeto": null,
+      "descricao": "Realizar o encaminhamento do PL-4719/2020 à CFT (tramitação simultânea), em razão da aprovação de requerimento de urgência.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2263390-84",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2263390-84",
+      "data": "2025-10-24",
+      "dataHoraRegistro": "2025-10-24T14:57:00",
+      "siglaOrgao": "CCP",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/186",
+      "uriEvento": null,
+      "proposicaoObjeto": null,
+      "uriProposicaoObjeto": null,
+      "descricao": "Realizar o encaminhamento do PL-4719/2020 à CSAUDE (tramitação simultânea), em razão da aprovação de requerimento de urgência.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2574550-2",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2574550-2",
+      "data": "2025-10-23",
+      "dataHoraRegistro": "2025-10-23T12:23:21",
+      "siglaOrgao": "PL233823",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/539776",
+      "uriEvento": "https://dadosabertos.camara.leg.br/api/v2/eventos/79951",
+      "proposicaoObjeto": "REQ 161/2025 PL233823",
+      "uriProposicaoObjeto": "https://dadosabertos.camara.leg.br/api/v2/proposicoes/2574550",
+      "descricao": "Aprovado o Requerimento.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2574551-2",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2574551-2",
+      "data": "2025-10-23",
+      "dataHoraRegistro": "2025-10-23T12:23:22",
+      "siglaOrgao": "PL233823",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/539776",
+      "uriEvento": "https://dadosabertos.camara.leg.br/api/v2/eventos/79951",
+      "proposicaoObjeto": "REQ 162/2025 PL233823",
+      "uriProposicaoObjeto": "https://dadosabertos.camara.leg.br/api/v2/proposicoes/2574551",
+      "descricao": "Aprovado o Requerimento.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2574552-2",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2574552-2",
+      "data": "2025-10-23",
+      "dataHoraRegistro": "2025-10-23T12:23:22",
+      "siglaOrgao": "PL233823",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/539776",
+      "uriEvento": "https://dadosabertos.camara.leg.br/api/v2/eventos/79951",
+      "proposicaoObjeto": "REQ 163/2025 PL233823",
+      "uriProposicaoObjeto": "https://dadosabertos.camara.leg.br/api/v2/proposicoes/2574552",
+      "descricao": "Aprovado o Requerimento.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2462204-49",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2462204-49",
+      "data": "2025-10-23",
+      "dataHoraRegistro": "2025-10-23T11:43:46",
+      "siglaOrgao": "PLEN",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/180",
+      "uriEvento": "https://dadosabertos.camara.leg.br/api/v2/eventos/79992",
+      "proposicaoObjeto": null,
+      "uriProposicaoObjeto": null,
+      "descricao": "Aprovado o Projeto de Decreto Legislativo nº 359, de 2024.",
+      "aprovacao": 1
+    },
+    {
+      "id": "2462204-52",
+      "uri": "https://dadosabertos.camara.leg.br/api/v2/votacoes/2462204-52",
+      "data": "2025-10-23",
+      "dataHoraRegistro": "2025-10-23T11:44:43",
+      "siglaOrgao": "PLEN",
+      "uriOrgao": "https://dadosabertos.camara.leg.br/api/v2/orgaos/180",
+      "uriEvento": "https://dadosabertos.camara.leg.br/api/v2/eventos/79992",
+      "proposicaoObjeto": null,
+      "uriProposicaoObjeto": null,
+      "descricao": "Aprovada a Redação Final assinada pelo Relator, Dep. Ricardo Ayres (Republicanos-TO).",
+      "aprovacao": 1
+    }
+  ],
+  "links": [
+    {
+      "rel": "self",
+      "href": "https://dadosabertos.camara.leg.br/api/v2/votacoes?dataInicio=2025-10-23&dataFim=2025-10-24&itens=100&ordenarPor=data&ordem=DESC"
+    },
+    {
+      "rel": "first",
+      "href": "https://dadosabertos.camara.leg.br/api/v2/votacoes?dataInicio=2025-10-23&dataFim=2025-10-24&ordenarPor=data&ordem=DESC&pagina=1&itens=100"
+    },
+    {
+      "rel": "last",
+      "href": "https://dadosabertos.camara.leg.br/api/v2/votacoes?dataInicio=2025-10-23&dataFim=2025-10-24&ordenarPor=data&ordem=DESC&pagina=1&itens=100"
+    }
+  ]
+}

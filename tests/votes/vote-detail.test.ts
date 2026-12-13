@@ -1,4 +1,5 @@
 /** @fileoverview Vote detail contracts through official HTTP fetch fixtures. */
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { expect, it } from 'vitest';
 import { getVoteTool } from '@/mcp-server/tools/definitions/get-vote.tool.js';
@@ -11,7 +12,11 @@ import {
   wireText,
 } from '../members/contract-fixtures.js';
 import capturedDay from './fixtures/senado-orientacao-bancada-20241212.json' with { type: 'json' };
+import capturedMeeting from './fixtures/senado-reuniao-13252.json' with { type: 'json' };
 import capturedVotes from './fixtures/senado-votacao-442701.json' with { type: 'json' };
+import capturedCommitteeVotes from './fixtures/senado-votacao-comissao-plp-68-2024.json' with {
+  type: 'json',
+};
 
 const session = `${senado}/votacao`;
 const day = '2042-03-02';
@@ -907,4 +912,258 @@ it('distinguishes a confirmed session miss from an invalid chamber ID', async ()
   expect(wireText(invalid)).toContain('item-sequence');
   expect(wireText(invalid)).toContain('brparl_search_votes');
   expect(http.calls).toHaveLength(1);
+});
+
+it('reads captured Senado committee vote rolls (array, singleton, abstentions, and state notice)', async () => {
+  const meetingUrl = `${senado}/comissao/reuniao/13252`;
+  const votesUrl = `${senado}/votacaoComissao/comissao/CCJ`;
+  const cacheable = { headers: { 'cache-control': 'max-age=300' } };
+  const http = upstream(
+    { ...route(meetingUrl, capturedMeeting), respond: Response.json(capturedMeeting, cacheable) },
+    {
+      ...route(votesUrl, capturedCommitteeVotes, {
+        query: { dataInicio: '20241211', dataFim: '20241211' },
+      }),
+      respond: Response.json(capturedCommitteeVotes, cacheable),
+    },
+  );
+
+  // Full roll with 24 voters (13 S, 11 N)
+  const full = await runToolContract(getVoteTool, {
+    chamber: 'senado',
+    id: '13252-38030',
+    limit: 2,
+  });
+  success(
+    full,
+    {
+      found: true,
+      sources: [meetingUrl, votesUrl],
+      next_offset: 2,
+      vote: {
+        chamber: 'senado',
+        id: '13252-38030',
+        date: '2024-12-11',
+        body: { id: '34', sigla: 'CCJ' },
+        associated_bill: { identifier: 'PLP 68/2024' },
+        members_listed: 'voters_only',
+        member_total: 24,
+        filtered_member_total: 24,
+        counted_tallies: { yes: 13, no: 11, abstain: 0 },
+        published_tallies: [{ yes: 13, no: 11, abstain: 0 }],
+        section_coverage: [
+          { section: 'members', status: 'ok' },
+          { section: 'orientations', status: 'not_published' },
+        ],
+      },
+    },
+    ['13252-38030', 'Eduardo Braga', 'voters_only', 'not_published', 'PLP 68/2024'],
+  );
+  expect(full.structuredContent).not.toHaveProperty('vote.orientations');
+
+  // Singleton Votos.Voto object
+  const singleton = await runToolContract(getVoteTool, {
+    chamber: 'senado',
+    id: '013252-038031',
+  });
+  success(
+    singleton,
+    {
+      found: true,
+      next_offset: null,
+      vote: {
+        id: '13252-38031',
+        member_total: 1,
+        filtered_member_total: 1,
+        counted_tallies: { no: 1 },
+        members: [
+          {
+            id: '5953',
+            name: 'Fabiano Contarato',
+            party: 'PT',
+            position_code: 'N',
+            position: 'no',
+          },
+        ],
+      },
+    },
+    ['Fabiano Contarato', '"position_code" ` ` "N"', '"position" ` ` "no"'],
+  );
+
+  // Abstention code 'A'
+  const abstention = await runToolContract(getVoteTool, {
+    chamber: 'senado',
+    id: '13252-38042',
+    position: 'abstain',
+  });
+  success(
+    abstention,
+    {
+      found: true,
+      vote: {
+        id: '13252-38042',
+        member_total: 25,
+        filtered_member_total: 2,
+        counted_tallies: { yes: 4, no: 19, abstain: 2 },
+        members: [
+          { id: '631', name: 'Magno Malta', position_code: 'A', position: 'abstain' },
+          { id: '6341', name: 'Hamilton Mourão', position_code: 'A', position: 'abstain' },
+        ],
+      },
+    },
+    ['Magno Malta', 'Hamilton Mourão', '"abstain" ` ` 2'],
+  );
+
+  // State filter on committee roll (no state published on committee voters) emits a notice
+  const withState = await runToolContract(getVoteTool, {
+    chamber: 'senado',
+    id: '13252-38030',
+    state: 'SP',
+  });
+  success(
+    withState,
+    {
+      found: true,
+      notice: expect.stringContaining('do not publish senator state abbreviations'),
+      vote: { member_total: 24, filtered_member_total: 0, members: [] },
+    },
+    ['do not publish senator state abbreviations'],
+  );
+
+  // Cached meeting + committee vote calls: only 2 HTTP calls across all 4 lookups
+  expect(http.calls).toHaveLength(2);
+});
+
+it('handles missing Senado committee meetings (HTTP 200 empty body), missing votes, and unpublished rolls', async () => {
+  const emptyMeetingUrl = `${senado}/comissao/reuniao/99999999`;
+  const meetingUrl = `${senado}/comissao/reuniao/13253`;
+  const votesUrl = `${senado}/votacaoComissao/comissao/CCJ`;
+  const http = upstream(
+    {
+      method: 'GET',
+      match: (req) => new URL(req.url).pathname.endsWith('/comissao/reuniao/99999999'),
+      respond: new Response('', { status: 200, headers: { 'cache-control': 'max-age=300' } }),
+    },
+    route(meetingUrl, {
+      DetalheReuniao: {
+        reuniao: {
+          ...capturedMeeting.DetalheReuniao.reuniao,
+          codigo: '13253',
+          dataInicio: '2024-12-12T09:30:00.000',
+        },
+      },
+    }),
+    route(
+      votesUrl,
+      {
+        VotacoesComissao: {
+          Votacoes: {
+            Votacao: [
+              {
+                CodigoVotacao: '38100',
+                CodigoReuniao: '13253',
+                DataHoraInicioReuniao: '2024-12-12T09:44:00',
+                CodigoColegiado: '34',
+                SiglaColegiado: 'CCJ',
+                NomeColegiado: 'Comissão de Constituição, Justiça e Cidadania',
+                DescricaoVotacao: 'Requerimento simbólico',
+              },
+            ],
+          },
+        },
+      },
+      { query: { dataInicio: '20241212', dataFim: '20241212' } },
+    ),
+  );
+
+  for (let call = 1; call <= 2; call++) {
+    success(
+      await runToolContract(getVoteTool, { chamber: 'senado', id: '99999999-1' }),
+      {
+        found: false,
+        sources: [emptyMeetingUrl],
+        guidance: expect.stringContaining('brparl_search_votes'),
+      },
+      ['brparl_search_votes', emptyMeetingUrl],
+    );
+    expect(http.calls).toHaveLength(call);
+  }
+
+  success(
+    await runToolContract(getVoteTool, { chamber: 'senado', id: '13253-99999' }),
+    {
+      found: false,
+      guidance: expect.stringContaining('brparl_search_votes'),
+    },
+    ['brparl_search_votes', '"found" ` ` false'],
+  );
+
+  const unpublished = await runToolContract(getVoteTool, { chamber: 'senado', id: '13253-38100' });
+  success(
+    unpublished,
+    {
+      found: true,
+      vote: {
+        id: '13253-38100',
+        section_coverage: [
+          { section: 'members', status: 'not_published' },
+          { section: 'orientations', status: 'not_published' },
+        ],
+      },
+    },
+    ['not_published'],
+  );
+  expect(unpublished.structuredContent).not.toHaveProperty('vote.members');
+  expect(unpublished.structuredContent).not.toHaveProperty('next_offset');
+});
+
+it('treats blank party/state as omitted and rejects invalid state or combining-only party before fetching', async () => {
+  const http = upstream(
+    route(session, [{ ...open, sequencialVotacao: undefined }], { query: { codigoSessao: '31' } }),
+  );
+  for (const [filters, reason] of [
+    [{ state: 'XX' }, 'state_format'],
+    [{ party: '\u0301' }, 'party_empty'],
+  ] as const) {
+    const invalid = await runToolContract(getVoteTool, {
+      chamber: 'senado',
+      id: '31/7',
+      ...filters,
+    });
+    expect(invalid).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: { code: JsonRpcErrorCode.ValidationError, data: { reason } },
+      },
+    });
+    expect(wireText(invalid)).toContain(reason);
+  }
+  expect(http.calls).toHaveLength(0);
+
+  success(
+    await runToolContract(getVoteTool, {
+      chamber: 'senado',
+      id: '31/7',
+      party: '   ',
+      state: ' \t ',
+    }),
+    { found: true, vote: { member_total: 7, filtered_member_total: 7 } },
+    ['"filtered_member_total" ` ` 7'],
+  );
+  expect(http.calls).toHaveLength(1);
+});
+
+it('classifies a malformed vote payload as a non-retryable upstream_shape_error', async () => {
+  upstream(route(`${camara}/votacoes/999-1`, { unexpected: true }));
+  const result = await runToolContract(getVoteTool, { chamber: 'camara', id: '999-1' });
+  expect(result).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: JsonRpcErrorCode.ServiceUnavailable,
+        data: { reason: 'upstream_shape_error', retryable: false },
+      },
+    },
+  });
+  expect(wireText(result)).toContain('upstream_shape_error');
 });

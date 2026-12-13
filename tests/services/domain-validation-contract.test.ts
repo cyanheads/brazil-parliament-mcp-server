@@ -6,6 +6,7 @@ import { getMemberTool } from '@/mcp-server/tools/definitions/get-member.tool.js
 import { getVoteTool } from '@/mcp-server/tools/definitions/get-vote.tool.js';
 import { listReferenceTool } from '@/mcp-server/tools/definitions/list-reference.tool.js';
 import { searchBillsTool } from '@/mcp-server/tools/definitions/search-bills.tool.js';
+import { searchMembersTool } from '@/mcp-server/tools/definitions/search-members.tool.js';
 import { searchSpeechesTool } from '@/mcp-server/tools/definitions/search-speeches.tool.js';
 import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
 import { upstream, wireText } from '../members/contract-fixtures.js';
@@ -179,14 +180,68 @@ it.each([
     reason: 'vote_id_format',
     call: () => runToolContract(getVoteTool, { chamber: 'camara', id: '10/2' }),
     message:
-      'Pass a Câmara item-sequence ID or a Senado session/session-vote ID matching chamber to brparl_get_vote.',
+      'Pass a Câmara item-sequence ID, a Senado session/session-vote ID, or a Senado committee meeting-vote ID matching chamber to brparl_get_vote.',
     hint: 'Use the chamber and vote ID returned by brparl_search_votes.',
   },
   {
     reason: 'body_format',
-    call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'invalid' }),
-    message: 'Pass body=plenary or a Câmara body ID to brparl_search_votes.',
-    hint: 'Use plenary, or find a Câmara committee ID with brparl_list_reference using topic=committees and a query such as CCJC.',
+    call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'bad/body' }),
+    message:
+      'Pass body=plenary, a Câmara body ID, or a Senado committee abbreviation such as CCJ to brparl_search_votes.',
+    hint: 'Use plenary, a Câmara committee ID (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado committee abbreviation such as CCJ.',
+  },
+  {
+    reason: 'filter_unsupported_for_chamber',
+    call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'CCJ' }),
+    message:
+      'Select Senado for a Senado committee abbreviation, and remove incompatible Câmara filters in brparl_search_votes.',
+    hint: 'Use chamber=senado (or chamber=both) with a Senado committee abbreviation such as CCJ, and remove Câmara-only filters.',
+  },
+  {
+    reason: 'scope_required',
+    call: () => runToolContract(searchVotesTool, { chamber: 'senado', body: 'CCJ' }),
+    message:
+      'Senado committee vote searches require bill or both start_date and end_date (at most one calendar year) in brparl_search_votes.',
+    hint: 'Provide bill (such as PLP 68/2024) or both start_date and end_date (at most one calendar year) alongside a Senado committee abbreviation.',
+  },
+  {
+    reason: 'party_empty',
+    call: () => runToolContract(searchMembersTool, { party: '\u0301' }),
+    message: 'The party filter is empty once accents are removed in brparl_search_members.',
+    hint: 'Pass a party abbreviation (or call brparl_list_reference with topic=parties), or omit party.',
+  },
+  {
+    reason: 'state_empty',
+    call: () => runToolContract(searchMembersTool, { state: ' \u0301\u0327 ' }),
+    message: 'The state filter is empty once accents are removed in brparl_search_members.',
+    hint: 'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or omit state.',
+  },
+  {
+    reason: 'state_format',
+    call: () => runToolContract(searchMembersTool, { state: 'São Paulo' }),
+    message:
+      'Use a two-letter Brazilian UF abbreviation (such as SP or DF) for state in brparl_search_members.',
+    hint: 'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or call brparl_list_reference with topic=states.',
+  },
+  {
+    reason: 'party_empty',
+    call: () => runToolContract(getVoteTool, { chamber: 'camara', id: '10-2', party: '\u0301' }),
+    message: 'The party filter is empty once accents are removed in brparl_get_vote.',
+    hint: 'Pass a party abbreviation (or call brparl_list_reference with topic=parties), or omit party.',
+  },
+  {
+    reason: 'state_empty',
+    call: () =>
+      runToolContract(getVoteTool, { chamber: 'senado', id: '31/7', state: ' \u0301\u0308 ' }),
+    message: 'The state filter is empty once accents are removed in brparl_get_vote.',
+    hint: 'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or omit state.',
+  },
+  {
+    reason: 'state_format',
+    call: () => runToolContract(getVoteTool, { chamber: 'senado', id: '31/7', state: 'São Paulo' }),
+    message:
+      'Use a two-letter Brazilian UF abbreviation (such as SP or DF) for state in brparl_get_vote.',
+    hint: 'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or call brparl_list_reference with topic=states.',
   },
   {
     reason: 'query_empty',
@@ -227,8 +282,51 @@ it.each([
         end_date: '2025-08-01',
       }),
     message:
-      'The presentation date range exceeds the chamber limit. Call brparl_search_bills with year and no date bounds, one identifier year per query.',
-    hint: 'Shorten the presentation window or use one identifier year without date bounds.',
+      'The presentation date range exceeds the Câmara limit of three months. Shorten the range, set chamber=senado (up to one year), or call brparl_search_bills with year and no date bounds.',
+    hint: 'Use a range of at most three months for Câmara (or up to one year with chamber=senado), add year, number, or in_progress: true for Senado, or pass year without date bounds.',
+  },
+  {
+    reason: 'date_window_exceeded',
+    call: () =>
+      runToolContract(searchBillsTool, {
+        chamber: 'senado',
+        start_date: '2024-01-01',
+        end_date: '2025-01-02',
+      }),
+    message:
+      'The presentation date range exceeds the Senado limit of one year for date-only searches. Shorten the range, add year, number, or in_progress: true, or call brparl_search_bills with year and no date bounds.',
+    hint: 'Use a range of at most three months for Câmara (or up to one year with chamber=senado), add year, number, or in_progress: true for Senado, or pass year without date bounds.',
+  },
+  {
+    reason: 'scope_required',
+    call: () => runToolContract(searchBillsTool, { chamber: 'senado', in_progress: false }),
+    message:
+      'Senado requires a scoping filter alongside in_progress: false (keywords and author name alone are rejected upstream). Pass type, number, year, author_id, subject, norm_number, norm_year, or start_date and end_date — for example, year: 2023.',
+    hint: 'Add type, number, year (such as year: 2023), author_id, subject, norm_number, norm_year, or start_date and end_date alongside in_progress: false.',
+  },
+  {
+    reason: 'scope_required',
+    call: () =>
+      runToolContract(searchBillsTool, {
+        chamber: 'senado',
+        in_progress: false,
+        keywords: 'educação',
+      }),
+    message:
+      'Senado requires a scoping filter alongside in_progress: false (keywords and author name alone are rejected upstream). Pass type, number, year, author_id, subject, norm_number, norm_year, or start_date and end_date — for example, year: 2023.',
+    hint: 'Add type, number, year (such as year: 2023), author_id, subject, norm_number, norm_year, or start_date and end_date alongside in_progress: false.',
+  },
+  {
+    reason: 'scope_required',
+    call: () =>
+      runToolContract(searchBillsTool, {
+        chamber: 'both',
+        in_progress: false,
+        author: 'Pacheco',
+      }),
+    message:
+      'Senado requires a scoping filter alongside in_progress: false (keywords and author name alone are rejected upstream). Pass type, number, year, author_id, subject, norm_number, norm_year, or start_date and end_date — for example, year: 2023.',
+    hint: 'Add type, number, year (such as year: 2023), author_id, subject, norm_number, norm_year, or start_date and end_date alongside in_progress: false.',
   },
   {
     reason: 'filter_unsupported_for_chamber',

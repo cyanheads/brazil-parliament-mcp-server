@@ -11,7 +11,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 export const searchVotesTool = tool('brparl_search_votes', {
   title: 'Search Brazilian Votes',
   description:
-    'Find votes by date range, bill identifier, Câmara body, or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
+    'Find votes by date range, bill identifier, parliamentary body (plenary, Câmara body ID, or Senado committee abbreviation such as CCJ), or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
   annotations: {
     readOnlyHint: true,
     idempotentHint: true,
@@ -38,7 +38,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .string()
       .optional()
       .describe(
-        'Use plenary for either chamber or a positive Câmara body ID. Find a committee ID with brparl_list_reference using topic=committees, chamber=camara, and a query such as CCJC.',
+        'Use plenary for either chamber, a positive Câmara body ID, or a Senado committee abbreviation such as CCJ (requires bill or start_date and end_date). Find a committee ID or abbreviation with brparl_list_reference using topic=committees and a query such as CCJC or CCJ.',
       ),
     senator_id: optionalDecimalInput.describe(
       'Positive Senado member ID from brparl_search_members. Matches published participation.',
@@ -85,7 +85,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
     {
       reason: 'filter_unsupported_for_chamber',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'No selected chamber supports all requested filters. Numeric body and camara: bill selectors require Câmara, and senator_id requires Senado.',
+      when: 'No selected chamber supports all requested filters. Numeric body and camara: bill selectors require Câmara, and senator_id and Senado committee abbreviations require Senado.',
       recovery:
         'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
       thrownBy: 'service',
@@ -93,9 +93,17 @@ export const searchVotesTool = tool('brparl_search_votes', {
     {
       reason: 'body_format',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'The body is neither plenary nor a positive decimal Câmara body ID.',
+      when: 'The body is neither plenary, a positive decimal Câmara body ID, nor a Senado committee abbreviation.',
       recovery:
-        'Use plenary, or find a Câmara committee ID with brparl_list_reference using topic=committees and a query such as CCJC.',
+        'Use plenary, a Câmara committee ID (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado committee abbreviation such as CCJ.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'scope_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A Senado committee vote search omits both bill and a date range.',
+      recovery:
+        'Provide bill (such as PLP 68/2024) or both start_date and end_date (at most one calendar year) alongside a Senado committee abbreviation.',
       thrownBy: 'service',
     },
     {

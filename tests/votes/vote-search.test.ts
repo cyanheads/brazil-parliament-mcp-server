@@ -10,6 +10,10 @@ import {
   upstream,
   wireText,
 } from '../members/contract-fixtures.js';
+import capturedCamaraDay from './fixtures/camara-votacoes-2025-10-23-24.json' with { type: 'json' };
+import capturedCommitteeVotes from './fixtures/senado-votacao-comissao-plp-68-2024.json' with {
+  type: 'json',
+};
 
 const c = `${camara}/votacoes`;
 const s = `${senado}/votacao`;
@@ -116,13 +120,13 @@ it('keeps the procedurally voted proposition distinct from a scoped associated b
 it('counts and pages Câmara year segments newest first across the source page boundary', async () => {
   const recent = {
     dataInicio: '2042-01-01',
-    dataFim: '2042-01-02',
+    dataFim: '2042-01-03',
     idOrgao: '180',
     itens: '100',
-    ordenarPor: 'dataHoraRegistro',
+    ordenarPor: 'data',
     ordem: 'desc',
   };
-  const previous = { ...recent, dataInicio: '2041-12-31', dataFim: '2041-12-31' };
+  const previous = { ...recent, dataInicio: '2041-12-31', dataFim: '2042-01-01' };
   const http = upstream(
     route(
       c,
@@ -421,3 +425,315 @@ it('rejects a malformed senator ID in the schema', async () => {
   });
   expect(http.calls).toHaveLength(0);
 });
+
+it('queries Câmara through the next calendar day and skips leading next-day rows without refetching page 1', async () => {
+  const query = {
+    dataInicio: '2025-10-23',
+    dataFim: '2025-10-24',
+    itens: '100',
+    ordenarPor: 'data',
+    ordem: 'desc',
+    pagina: '1',
+  };
+  const http = upstream(
+    route(c, capturedCamaraDay, { total: capturedCamaraDay.dados.length, query }),
+  );
+  const first = await runToolContract(searchVotesTool, {
+    chamber: 'camara',
+    start_date: '2025-10-23',
+    end_date: '2025-10-23',
+    limit: 2,
+  });
+  success(
+    first,
+    {
+      total: 5,
+      next_offset: 2,
+      items: [
+        { id: '2574550-2', date: '2025-10-23' },
+        { id: '2574551-2', date: '2025-10-23' },
+      ],
+      coverage: [
+        {
+          chamber: 'camara',
+          status: 'ok',
+          total: 5,
+          applied_scope: { start_date: '2025-10-23', end_date: '2025-10-23' },
+        },
+      ],
+    },
+    ['2574550-2', '2574551-2', '"total" ` ` 5'],
+  );
+  expect(wireText(first)).not.toContain('2025-10-24');
+  expect(http.calls).toHaveLength(1);
+
+  const second = await runToolContract(searchVotesTool, {
+    chamber: 'camara',
+    start_date: '2025-10-23',
+    end_date: '2025-10-23',
+    limit: 2,
+    offset: 3,
+  });
+  success(
+    second,
+    {
+      total: 5,
+      next_offset: null,
+      items: [
+        { id: '2462204-49', date: '2025-10-23' },
+        { id: '2462204-52', date: '2025-10-23' },
+      ],
+    },
+    ['2462204-49', '2462204-52', '"next_offset" ` ` null'],
+  );
+});
+
+it('skips an entire first page of next-day Câmara rows without refetching loaded pages', async () => {
+  const query = {
+    dataInicio: '2042-01-02',
+    dataFim: '2042-01-03',
+    itens: '100',
+    ordenarPor: 'data',
+    ordem: 'desc',
+  };
+  const http = upstream(
+    route(
+      c,
+      {
+        dados: Array.from({ length: 100 }, (_, i) => deputyVote(`900-${i + 1}`, '2042-01-03')),
+        links: [{ rel: 'next', href: `${c}?pagina=2&itens=100` }],
+      },
+      { total: 103, query: { ...query, pagina: '1' } },
+    ),
+    route(
+      c,
+      {
+        dados: [
+          deputyVote('900-101', '2042-01-03'),
+          deputyVote('800-2', '2042-01-02'),
+          deputyVote('800-1', '2042-01-02'),
+        ],
+      },
+      { total: 103, query: { ...query, pagina: '2' } },
+    ),
+  );
+  const result = await runToolContract(searchVotesTool, {
+    chamber: 'camara',
+    start_date: '2042-01-02',
+    end_date: '2042-01-02',
+  });
+  success(
+    result,
+    {
+      total: 2,
+      next_offset: null,
+      items: [
+        { id: '800-2', date: '2042-01-02' },
+        { id: '800-1', date: '2042-01-02' },
+      ],
+    },
+    ['800-2', '800-1', '"total" ` ` 2'],
+  );
+  expect(wireText(result)).not.toContain('2042-01-03');
+  expect(http.calls).toHaveLength(2);
+});
+
+it('splits long intra-year Câmara windows so adding nextDay stays within the 3-month ceiling', async () => {
+  const base = { itens: '100', ordenarPor: 'data', ordem: 'desc', pagina: '1' };
+  const http = upstream(
+    route(
+      c,
+      { dados: [deputyVote('500-2', '2025-04-30')] },
+      { total: 1, query: { ...base, dataInicio: '2025-02-01', dataFim: '2025-05-01' } },
+    ),
+    route(
+      c,
+      { dados: [deputyVote('500-1', '2025-01-15')] },
+      { total: 1, query: { ...base, dataInicio: '2025-01-01', dataFim: '2025-02-01' } },
+    ),
+  );
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'camara',
+      start_date: '2025-01-01',
+      end_date: '2025-04-30',
+    }),
+    {
+      total: 2,
+      items: [
+        { id: '500-2', date: '2025-04-30' },
+        { id: '500-1', date: '2025-01-15' },
+      ],
+    },
+    ['500-2', '500-1', '"total" ` ` 2'],
+  );
+  expect(http.calls).toHaveLength(2);
+});
+
+it('filters captured Senado committee votes by bill, committee abbreviation, and senator without resolving the bill', async () => {
+  const otherCommittee = {
+    ...capturedCommitteeVotes.VotacoesComissao.Votacoes.Votacao[0],
+    CodigoVotacao: '38099',
+    SiglaColegiado: 'CAE',
+    NomeColegiado: 'Comissão de Assuntos Econômicos',
+  };
+  const payload = {
+    VotacoesComissao: {
+      ...capturedCommitteeVotes.VotacoesComissao,
+      Votacoes: {
+        Votacao: [...capturedCommitteeVotes.VotacoesComissao.Votacoes.Votacao, otherCommittee],
+      },
+    },
+  };
+  const materiaUrl = `${senado}/votacaoComissao/materia/PLP/68/2024`;
+  const http = upstream(route(materiaUrl, payload, { query: { comissao: 'CCJ' } }));
+
+  const result = await runToolContract(searchVotesTool, {
+    bill: 'PLP 68/2024',
+    body: ' ccj ',
+    limit: 2,
+  });
+  success(
+    result,
+    {
+      total: 5,
+      next_offset: 2,
+      items: [
+        {
+          chamber: 'senado',
+          id: '13252-38042',
+          date: '2024-12-11',
+          body: { id: '34', sigla: 'CCJ' },
+          associated_bill: { identifier: 'PLP 68/2024' },
+          upstream_totals: { yes: 4, no: 19, abstain: 2 },
+        },
+        {
+          chamber: 'senado',
+          id: '13252-38040',
+          date: '2024-12-11',
+          body: { id: '34', sigla: 'CCJ' },
+        },
+      ],
+      coverage: [
+        { chamber: 'camara', status: 'unsupported_filter', total: null },
+        {
+          chamber: 'senado',
+          status: 'ok',
+          total: 5,
+          applied_scope: { body: 'CCJ', bill: 'PLP 68/2024' },
+        },
+      ],
+      sources: [materiaUrl],
+    },
+    ['13252-38042', '13252-38040', 'CCJ', 'PLP 68/2024', 'unsupported_filter'],
+  );
+  expect(wireText(result)).not.toContain('38099');
+  expect(http.calls).toHaveLength(1);
+
+  const bySenator = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLP 68/2024',
+    body: 'CCJ',
+    senator_id: '5953',
+  });
+  success(bySenator, { total: 5 }, ['13252-38031', '"total" ` ` 5']);
+
+  const nonParticipant = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLP 68/2024',
+    body: 'CCJ',
+    senator_id: '99999',
+  });
+  success(nonParticipant, { total: 0, items: [] }, ['"total" ` ` 0']);
+});
+
+it('queries date-scoped Senado committee votes via /votacaoComissao/comissao/{sigla}', async () => {
+  const comissaoUrl = `${senado}/votacaoComissao/comissao/CCJ`;
+  const http = upstream(
+    route(comissaoUrl, capturedCommitteeVotes, {
+      query: { dataInicio: '20241201', dataFim: '20241231' },
+    }),
+  );
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      body: 'CCJ',
+      start_date: '2024-12-01',
+      end_date: '2024-12-31',
+      limit: 1,
+    }),
+    {
+      total: 5,
+      next_offset: 1,
+      items: [{ id: '13252-38042', body: { sigla: 'CCJ' } }],
+      coverage: [
+        {
+          chamber: 'senado',
+          status: 'ok',
+          total: 5,
+          applied_scope: { body: 'CCJ', start_date: '2024-12-01', end_date: '2024-12-31' },
+        },
+      ],
+      sources: [comissaoUrl],
+    },
+    ['13252-38042', comissaoUrl],
+  );
+  expect(http.calls).toHaveLength(1);
+});
+
+it('treats Senado committee envelope without Votacoes key as an empty result', async () => {
+  const comissaoUrl = `${senado}/votacaoComissao/comissao/CCJ`;
+  upstream(
+    route(comissaoUrl, {
+      VotacoesComissao: {
+        Metadados: { VersaoServico: '1', DataVersaoServico: '2019-04-17' },
+      },
+    }),
+  );
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      body: 'CCJ',
+      start_date: '2024-01-01',
+      end_date: '2024-01-02',
+    }),
+    { total: 0, items: [] },
+    ['"total" ` ` 0'],
+  );
+});
+
+it.each([
+  [{ chamber: 'senado', body: 'CCJ' }, 'scope_required'],
+  [{ chamber: 'senado', body: 'CCJ', senator_id: '5953' }, 'scope_required'],
+  [
+    { chamber: 'senado', body: 'CCJ', start_date: '2024-01-01', end_date: '2025-01-02' },
+    'date_window_exceeded',
+  ],
+  [
+    {
+      chamber: 'senado',
+      body: 'CCJ',
+      senator_id: '5953',
+      start_date: '2024-01-01',
+      end_date: '2025-01-02',
+    },
+    'date_window_exceeded',
+  ],
+  [
+    { chamber: 'camara', body: 'CCJ', start_date: '2024-12-01', end_date: '2024-12-31' },
+    'filter_unsupported_for_chamber',
+  ],
+  [{ bill: 'camara:802', body: 'CCJ' }, 'filter_unsupported_for_chamber'],
+] as const)(
+  'rejects invalid committee vote scope %j with %s before any fetch',
+  async (input, reason) => {
+    const http = upstream();
+    const result = await runToolContract(searchVotesTool, input);
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: -32007, data: { reason } } },
+    });
+    expect(wireText(result)).toContain(reason);
+    expect(http.calls).toHaveLength(0);
+  },
+);

@@ -20,10 +20,10 @@ import {
 } from '../bills/bill-record.js';
 import { resolveBill } from '../bills/resolve-bill.js';
 import { isTransient, startOperation } from '../parliament-client.js';
-import { brasiliaDay, plusMonths } from '../shared/parliament-wire.js';
+import { brasiliaDay, fold, plusMonths } from '../shared/parliament-wire.js';
 import { camaraBillVotes, camaraDateVotes } from './camara-vote-search.js';
-import { recordedSenateVote, senateVotes } from './vote-records.js';
-import { type VoteRow, voteSources } from './vote-row.js';
+import { recordedSenateVote, senateCommitteeVotes, senateVotes } from './vote-records.js';
+import { committeeSiglaPattern, type VoteRow, voteSources } from './vote-row.js';
 
 interface VoteSearch {
   bill?: string | undefined;
@@ -67,31 +67,33 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const end = input.end_date?.trim() || undefined;
   const billText = input.bill?.trim();
   const camaraBillId = billText ? parseCamaraBillId(billText) : undefined;
-  const bill = camaraBillId
-    ? `camara:${camaraBillId}`
-    : billText
-      ? parseBillIdentifier(billText)?.canonical
-      : undefined;
+  const billTuple = billText && !camaraBillId ? parseBillIdentifier(billText) : undefined;
+  const bill = camaraBillId ? `camara:${camaraBillId}` : billTuple?.canonical;
   const bodyText = input.body?.trim();
   const plenary = bodyText?.toLowerCase() === 'plenary';
   const bodyId = plenary ? '180' : positiveId(bodyText);
+  const committeeSigla =
+    bodyText && !plenary && !bodyId && committeeSiglaPattern.test(bodyText)
+      ? bodyText.toUpperCase()
+      : undefined;
   const senatorText = input.senator_id?.trim();
   const senator = positiveId(senatorText);
   if (billText && !bill)
     throw validationError('Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.', {
       reason: 'identifier_format',
     });
-  if (camaraBillId && (chamber === 'senado' || senator))
+  if (camaraBillId && (chamber === 'senado' || senator || committeeSigla))
     throw validationError('Use Câmara scope without senator_id for a camara: bill selector.', {
       reason: 'filter_unsupported_for_chamber',
       recovery: {
         hint: 'Use Câmara scope and omit senator_id when passing a camara: bill selector.',
       },
     });
-  if (bodyText && !bodyId)
-    throw validationError('Pass body=plenary or a Câmara body ID to brparl_search_votes.', {
-      reason: 'body_format',
-    });
+  if (bodyText && !bodyId && !committeeSigla)
+    throw validationError(
+      'Pass body=plenary, a Câmara body ID, or a Senado committee abbreviation such as CCJ to brparl_search_votes.',
+      { reason: 'body_format' },
+    );
   if (senatorText && !senator)
     throw validationError('Pass a positive Senado senator_id to brparl_search_votes.');
   if (Boolean(start) !== Boolean(end))
@@ -99,13 +101,25 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       reason: 'date_pair_required',
     });
 
-  const camaraSupported = chamber !== 'senado' && !senator;
+  const camaraSupported = chamber !== 'senado' && !senator && !committeeSigla;
   const senadoSupported = chamber !== 'camara' && !camaraBillId && (!bodyId || plenary);
-  if (!camaraSupported && !senadoSupported)
+  if (!camaraSupported && !senadoSupported) {
+    if (committeeSigla) {
+      throw validationError(
+        'Select Senado for a Senado committee abbreviation, and remove incompatible Câmara filters in brparl_search_votes.',
+        {
+          reason: 'filter_unsupported_for_chamber',
+          recovery: {
+            hint: 'Use chamber=senado (or chamber=both) with a Senado committee abbreviation such as CCJ, and remove Câmara-only filters.',
+          },
+        },
+      );
+    }
     throw validationError(
       'Select Câmara for a numeric body or Senado for senator_id, and remove the incompatible filter in brparl_search_votes.',
       { reason: 'filter_unsupported_for_chamber' },
     );
+  }
   if (start && end) {
     const first = dateValue(start);
     const last = dateValue(end);
@@ -113,12 +127,18 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       throw validationError('Use start_date on or before end_date in brparl_search_votes.', {
         reason: 'date_invalid',
       });
-    if (senadoSupported && !bill && !senator && last > plusMonths(first, 12)) {
+    if (senadoSupported && !bill && (!senator || committeeSigla) && last > plusMonths(first, 12)) {
       throw validationError(
         'Use a range of at most one calendar year in brparl_search_votes for a date-only Senado search.',
         { reason: 'date_window_exceeded' },
       );
     }
+  }
+  if (senadoSupported && committeeSigla && !bill && !(start && end)) {
+    throw validationError(
+      'Senado committee vote searches require bill or both start_date and end_date (at most one calendar year) in brparl_search_votes.',
+      { reason: 'scope_required' },
+    );
   }
 
   const today = dateValue(brasiliaDay());
@@ -126,8 +146,9 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   monthStart.setUTCDate(monthStart.getUTCDate() - 29);
   const camaraStart = start ?? (bill ? undefined : iso(monthStart));
   const camaraEnd = end ?? (bill ? undefined : iso(today));
-  const senateStart = start ?? (bill || senator ? undefined : iso(plusMonths(today, -12)));
-  const senateEnd = end ?? (bill || senator ? undefined : iso(today));
+  const senateStart =
+    start ?? (bill || senator || committeeSigla ? undefined : iso(plusMonths(today, -12)));
+  const senateEnd = end ?? (bill || senator || committeeSigla ? undefined : iso(today));
   const camaraScope = {
     ...(camaraStart && { start_date: camaraStart }),
     ...(camaraEnd && { end_date: camaraEnd }),
@@ -135,21 +156,28 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
     ...(bill && { bill }),
   };
   const senateScope = {
-    body: 'plenary',
+    body: committeeSigla ?? 'plenary',
     ...(senateStart && { start_date: senateStart }),
     ...(senateEnd && { end_date: senateEnd }),
     ...(senator && { senator_id: senator }),
     ...(bill && { bill }),
   };
+  const committeePath =
+    senadoSupported && committeeSigla
+      ? billTuple
+        ? `/votacaoComissao/materia/${encodeURIComponent(billTuple.type)}/${billTuple.number}/${billTuple.year}`
+        : `/votacaoComissao/comissao/${encodeURIComponent(committeeSigla)}`
+      : undefined;
   const signal = startOperation(ctx);
-  const resolved = bill
-    ? await resolveBill(
-        ctx,
-        { identifier: bill },
-        signal,
-        camaraSupported && senadoSupported ? undefined : camaraSupported ? 'camara' : 'senado',
-      )
-    : undefined;
+  const resolved =
+    bill && !committeeSigla
+      ? await resolveBill(
+          ctx,
+          { identifier: bill },
+          signal,
+          camaraSupported && senadoSupported ? undefined : camaraSupported ? 'camara' : 'senado',
+        )
+      : undefined;
   const failures: unknown[] = [];
   async function load<T>(house: Chamber, run: () => Promise<T>): Promise<T | undefined> {
     try {
@@ -198,6 +226,34 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       : undefined,
     senadoSupported
       ? load('senado', async () => {
+          if (committeeSigla && committeePath) {
+            const compact = (day: string) => day.replaceAll('-', '');
+            const query = {
+              ...(billTuple && { comissao: committeeSigla }),
+              ...(senateStart && { dataInicio: compact(senateStart) }),
+              ...(senateEnd && { dataFim: compact(senateEnd) }),
+            };
+            const targetSigla = fold(committeeSigla);
+            const rows = await senateCommitteeVotes(ctx, committeePath, query, signal);
+            return rows
+              .filter(
+                (vote) =>
+                  within(vote.row.date, senateStart, senateEnd) &&
+                  // Senado `/votacaoComissao/materia/...` ignores `comissao=`, so filter locally.
+                  (!billTuple ||
+                    (vote.committeeSigla !== undefined &&
+                      fold(vote.committeeSigla) === targetSigla)) &&
+                  (!senator ||
+                    vote.members?.some(({ row }) => row.id === senator && recordedSenateVote(row))),
+              )
+              .toSorted(
+                (a, b) =>
+                  b.row.date.localeCompare(a.row.date) ||
+                  compareBillIds(b.meeting, a.meeting) ||
+                  compareBillIds(b.vote, a.vote),
+              )
+              .map(({ row }) => row);
+          }
           const record = resolved?.records.senado?.row;
           if (bill && !record) return [];
           const legacy = record?.legacy_matter_id;
@@ -262,11 +318,14 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       total: senate?.length ?? null,
       ...(senadoSupported && { applied_scope: senateScope }),
     });
+  const senateSource = committeePath
+    ? `${voteSources.senadoCommittee}${committeePath.replace(/^\/votacaoComissao/, '')}`
+    : voteSources.senado;
   const sources = [
     ...new Set([
       ...(resolved?.sources ?? []),
       ...(camaraSupported ? [voteSources.camara] : []),
-      ...(senadoSupported ? [voteSources.senado] : []),
+      ...(senadoSupported ? [senateSource] : []),
     ]),
   ];
   const unknownAlignment = camaraSupported && !camara;

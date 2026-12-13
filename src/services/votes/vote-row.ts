@@ -61,16 +61,37 @@ export type VoteRow = z.infer<typeof voteRowSchema>;
 
 /** Normalize compound identifiers without numeric coercion. */
 export function voteIdentity(chamber: Chamber, input: string) {
-  const separator = chamber === 'camara' ? '-' : '/';
-  const [left, right, ...extra] = input.trim().split(separator);
+  const trimmed = input.trim();
+  if (chamber === 'camara') {
+    const [left, right, ...extra] = trimmed.split('-');
+    const first = positiveId(left);
+    const second = positiveId(right);
+    if (first && second && !extra.length)
+      return { first, second, id: `${first}-${second}`, kind: 'camara' as const };
+    return;
+  }
+  const separator = trimmed.includes('/') ? '/' : trimmed.includes('-') ? '-' : undefined;
+  if (!separator) return;
+  const [left, right, ...extra] = trimmed.split(separator);
   const first = positiveId(left);
   const second = positiveId(right);
-  if (first && second && !extra.length) return { first, second, id: first + separator + second };
+  if (first && second && !extra.length) {
+    return {
+      first,
+      second,
+      id: first + separator + second,
+      kind: separator === '/' ? ('plenary' as const) : ('committee' as const),
+    };
+  }
   return;
 }
+
+export const committeeSiglaPattern = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 
 export const voteSources = {
   camara: `${camaraBase}/votacoes`,
   senado: `${senadoBase}/votacao`,
+  senadoCommittee: `${senadoBase}/votacaoComissao`,
+  senadoMeeting: `${senadoBase}/comissao/reuniao`,
   orientations: `${senadoBase}/plenario/votacao/orientacaoBancada`,
 };

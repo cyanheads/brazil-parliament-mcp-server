@@ -26,7 +26,9 @@ export const getVoteTool = tool('brparl_get_vote', {
     id: z
       .string()
       .regex(/^\s*[0-9]+\s*[-/]\s*[0-9]+\s*$/)
-      .describe('Câmara item-sequence or Senado session/session-vote ID from brparl_search_votes.'),
+      .describe(
+        'Câmara item-sequence ID, Senado plenary session/session-vote ID, or Senado committee meeting-vote ID from brparl_search_votes.',
+      ),
     party: z.string().optional().describe('Party abbreviation recorded at the vote.'),
     state: z.string().optional().describe('State abbreviation recorded at the vote.'),
     position: z
@@ -54,6 +56,29 @@ export const getVoteTool = tool('brparl_get_vote', {
       code: JsonRpcErrorCode.ValidationError,
       when: 'The vote ID format does not match the selected chamber.',
       recovery: 'Use the chamber and vote ID returned by brparl_search_votes.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'party_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The party filter is empty once accents are removed.',
+      recovery:
+        'Pass a party abbreviation (or call brparl_list_reference with topic=parties), or omit party.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'state_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The state filter is empty once accents are removed.',
+      recovery: 'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or omit state.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'state_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The state filter is not a two-letter Brazilian UF abbreviation.',
+      recovery:
+        'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or call brparl_list_reference with topic=states.',
       thrownBy: 'service',
     },
   ],

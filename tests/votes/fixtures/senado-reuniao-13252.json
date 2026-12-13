@@ -1,0 +1,39 @@
+{
+  "DetalheReuniao": {
+    "noNamespaceSchemaLocation": "https://legis.senado.leg.br/dadosabertos/dados/DetalheReuniaov2.xsd",
+    "Metadados": {
+      "Versao": "13/12/2026 10:13:14",
+      "VersaoServico": "2",
+      "DataVersaoServico": "2020-05-04",
+      "DescricaoDataSet": "Informações detalhadas da Reunião de Comissão."
+    },
+    "reuniao": {
+      "codigo": "13252",
+      "descricao": "53ª, Extraordinária",
+      "titulo": "53ª Reunião Extraordinária",
+      "colegiadoCriador": {
+        "codigo": "34",
+        "sigla": "CCJ",
+        "nome": "Comissão de Constituição, Justiça e Cidadania",
+        "siglaCasa": "SF",
+        "codigoTipo": "21",
+        "descricaoTipo": "Comissão Permanente"
+      },
+      "dataInicio": "2024-12-11T09:30:00.000",
+      "situacao": "Realizada",
+      "secreta": "false",
+      "colegiados": {
+        "codigo": "34",
+        "nome": "Comissão de Constituição, Justiça e Cidadania",
+        "sigla": "CCJ",
+        "siglaCasa": "SF",
+        "codigoTipoColegiado": "21",
+        "nomeTipoColegiado": "Comissão Permanente",
+        "numeroReuniao": "53",
+        "isSubcomissao": "false",
+        "composicaoPublica": "true",
+        "publicoPortal": "true"
+      }
+    }
+  }
+}
