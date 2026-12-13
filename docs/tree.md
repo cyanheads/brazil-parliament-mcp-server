@@ -1,6 +1,6 @@
 # brazil-parliament-mcp-server - Directory Structure
 
-Generated on: 2026-12-07 16:38:26
+Generated on: 2026-12-13 13:55:36
 
 ```text
 brazil-parliament-mcp-server/
@@ -194,6 +194,9 @@ brazil-parliament-mcp-server/
 │   └── index.ts
 ├── tests/
 │   ├── bills/
+│   │   ├── fixtures/
+│   │   │   ├── senado-relatoria-8441243.json
+│   │   │   └── senado-relatoria-8783695.json
 │   │   ├── bill-contract.test.ts
 │   │   ├── bill-selectors.test.ts
 │   │   └── stage-fixtures.ts
@@ -228,8 +231,11 @@ brazil-parliament-mcp-server/
 │   │   └── search-speeches.test.ts
 │   └── votes/
 │       ├── fixtures/
+│       │   ├── camara-votacoes-2025-10-23-24.json
 │       │   ├── senado-orientacao-bancada-20241212.json
-│       │   └── senado-votacao-442701.json
+│       │   ├── senado-reuniao-13252.json
+│       │   ├── senado-votacao-442701.json
+│       │   └── senado-votacao-comissao-plp-68-2024.json
 │       ├── vote-detail.test.ts
 │       └── vote-search.test.ts
 ├── .dockerignore
