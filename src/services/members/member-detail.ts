@@ -1,11 +1,6 @@
 /** Read projected member profiles and independently available supplemental sections. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import {
-  McpError,
-  notFound,
-  serviceUnavailable,
-  validationError,
-} from '@cyanheads/mcp-ts-core/errors';
+import { McpError, notFound, validationError } from '@cyanheads/mcp-ts-core/errors';
 import { type Chamber, coverageSchema } from '../../mcp-server/tools/shared/page.js';
 import { camaraGet, isNotFound, isTransient, senadoGet } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
@@ -21,6 +16,7 @@ import {
   optionalYear,
   senadoBase,
   text,
+  upstreamShapeError,
   wrapped,
 } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
@@ -564,7 +560,7 @@ export async function getMember(
     if (chamber === 'camara') {
       const deputy = await cachedRead(ctx, signal, chamber, basePath, deputyDetail);
       if (deputy.id !== memberId)
-        throw serviceUnavailable('The Câmara profile returned a different member ID.');
+        throw upstreamShapeError('The Câmara profile returned a different member ID.');
       const status = deputy.ultimoStatus;
       core = {
         civil_name: deputy.nomeCivil,
@@ -596,7 +592,7 @@ export async function getMember(
       );
       const person = senator.IdentificacaoParlamentar;
       if (person.CodigoParlamentar !== memberId)
-        throw serviceUnavailable('The Senate profile returned a different member ID.');
+        throw upstreamShapeError('Senado profile returned a different member ID.');
       core = {
         civil_name: person.NomeCompletoParlamentar,
         name: person.NomeParlamentar,

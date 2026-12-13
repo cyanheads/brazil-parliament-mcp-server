@@ -1,7 +1,7 @@
 /** Shared wire decoders and source vocabulary for official parliamentary feeds. */
 
 import { z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
 
 export const text = z.string();
 export const optionalText = text
@@ -34,6 +34,15 @@ export function wrapped<T extends z.ZodType>(key: string, row: T) {
     .transform((value) => value?.[key] ?? []);
 }
 
+/** Report an unexpected upstream payload shape or identity mismatch without suggesting retry. */
+export function upstreamShapeError(message: string, data?: Record<string, unknown>) {
+  return serviceUnavailable(message, {
+    ...data,
+    reason: 'upstream_shape_error',
+    retryable: false,
+  });
+}
+
 /** Reject an unfamiliar envelope without exposing the upstream payload. */
 export function decode<T extends z.ZodType>(
   schema: T,
@@ -42,11 +51,49 @@ export function decode<T extends z.ZodType>(
 ): z.output<T> {
   const decoded = schema.safeParse(value);
   if (!decoded.success)
-    throw serviceUnavailable('The official API returned an unexpected data shape.', {
-      source,
-      retryable: false,
-    });
+    throw upstreamShapeError('The official API returned an unexpected data shape.', { source });
   return decoded.data;
+}
+
+/** Official 27 Brazilian federation unit (UF) abbreviations. */
+export const BRAZILIAN_UF =
+  /^(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/;
+
+/** Validate and normalize an optional party filter, rejecting accent-only values before folding. */
+export function normalizePartyFilter(
+  value: string | undefined,
+  toolName: string,
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (!fold(trimmed).trim()) {
+    throw validationError(`The party filter is empty once accents are removed in ${toolName}.`, {
+      reason: 'party_empty',
+    });
+  }
+  return trimmed.toUpperCase();
+}
+
+/** Validate and normalize an optional Brazilian UF state filter. */
+export function normalizeStateFilter(
+  value: string | undefined,
+  toolName: string,
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (!fold(trimmed).trim()) {
+    throw validationError(`The state filter is empty once accents are removed in ${toolName}.`, {
+      reason: 'state_empty',
+    });
+  }
+  const upper = trimmed.toUpperCase();
+  if (!BRAZILIAN_UF.test(upper)) {
+    throw validationError(
+      `Use a two-letter Brazilian UF abbreviation (such as SP or DF) for state in ${toolName}.`,
+      { reason: 'state_format' },
+    );
+  }
+  return upper;
 }
 
 /** Fold Portuguese case and accents for comparisons, in time linear in the input length. */

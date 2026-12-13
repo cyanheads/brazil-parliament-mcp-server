@@ -1,6 +1,5 @@
 /** Normalize and cache official parliamentary reference vocabularies. */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import { ceapsFileUrl, senateExpenseTypes } from '../expenses/ceaps.js';
 import { camaraGet, senadoGet } from '../parliament-client.js';
@@ -16,6 +15,7 @@ import {
   optionalText,
   senadoBase,
   text,
+  upstreamShapeError,
   wrapped,
 } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
@@ -305,7 +305,7 @@ async function camaraReferences(
         .filter((row) => fold(row.label).includes('COMISSAO'))
         .map((row) => row.code);
       if (ids.length === 0)
-        throw serviceUnavailable(
+        throw upstreamShapeError(
           'The Câmara committee type vocabulary contains no committee classifications.',
         );
       const bodies = await camaraList(
@@ -523,7 +523,7 @@ export async function currentLegislature(
     ({ details }) => details?.from && details.to && details.from <= day && day <= details.to,
   );
   if (!match)
-    throw serviceUnavailable(
+    throw upstreamShapeError(
       'The official legislature calendar does not cover the current Brasília date.',
       { chamber },
     );

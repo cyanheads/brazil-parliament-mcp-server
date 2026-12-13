@@ -3,7 +3,7 @@
  * @module services/speeches/speech-list
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { notFound, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { notFound } from '@cyanheads/mcp-ts-core/errors';
 import { isNotFound, senadoGet } from '../parliament-client.js';
 import { camaraPage } from '../shared/camara-pages.js';
 import {
@@ -14,6 +14,7 @@ import {
   optionalId,
   optionalText,
   senadoBase,
+  upstreamShapeError,
   wrapped,
 } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
@@ -224,7 +225,7 @@ export async function speechList(
           reason: 'member_not_found',
         });
       if (person.CodigoParlamentar !== member)
-        throw serviceUnavailable('The Senado speech list returned a different member ID.');
+        throw upstreamShapeError('The Senado speech list returned a different member ID.');
       rows = p.Pronunciamentos.map((s) =>
         senateSpeech(s, decode(z.string(), s.DataPronunciamento, path), s.SessaoPlenaria, {
           id: person.CodigoParlamentar,

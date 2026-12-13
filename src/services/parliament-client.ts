@@ -11,6 +11,7 @@ export type ParliamentQuery = Readonly<Record<string, string | number | undefine
 
 interface GetOptions {
   accept?: 'json' | 'text';
+  allowEmpty?: boolean;
   cache?: 'bypass';
   /** Owns the operation lifetime when supplied, including for shared cache loads. */
   signal?: AbortSignal;
@@ -105,11 +106,19 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
       ],
     ],
     [/^\/processo\/(?:\d+|siglas|tipos-situacao|assuntos)$/, 'processo', []],
+    [/^\/processo\/relatoria$/, 'processo', ['idProcesso']],
     [
       /^\/votacao$/,
       'votacao',
       [...dates, 'idProcesso', 'codigoMateria', 'codigoParlamentar', 'codigoSessao'],
     ],
+    [/^\/votacaoComissao\/comissao\/[A-Za-z][A-Za-z0-9_-]{0,31}$/, 'votacaoComissao', dates],
+    [
+      /^\/votacaoComissao\/materia\/[A-Za-z0-9][A-Za-z0-9._%-]*\/\d+\/\d{4}$/,
+      'votacaoComissao',
+      [...dates, 'comissao'],
+    ],
+    [/^\/comissao\/reuniao\/\d+$/, 'reuniao', []],
     [/^\/plenario\/votacao\/orientacaoBancada\/\d{8}\/\d{8}$/, 'orientacaoBancada', []],
     [/^\/senador\/\d+\/discursos$/, 'discursos', dates],
     [/^\/plenario\/lista\/discursos\/\d{8}\/\d{8}$/, 'discursos', ['siglaCasa']],
@@ -326,16 +335,20 @@ async function get(
         }
         let data: unknown = body;
         if (!text) {
-          try {
-            data = JSON.parse(body);
-          } catch {
-            throw routeError(
-              source,
-              family,
-              JsonRpcErrorCode.ServiceUnavailable,
-              'Upstream returned invalid JSON.',
-              { invalidRepresentation: true },
-            );
+          if (options?.allowEmpty && body.trim() === '') {
+            data = null;
+          } else {
+            try {
+              data = JSON.parse(body);
+            } catch {
+              throw routeError(
+                source,
+                family,
+                JsonRpcErrorCode.ServiceUnavailable,
+                'Upstream returned invalid JSON.',
+                { invalidRepresentation: true },
+              );
+            }
           }
         }
         bounded.throwIfAborted();

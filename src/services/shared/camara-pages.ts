@@ -2,7 +2,7 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import { camaraGet, type ParliamentQuery, startOperation } from '../parliament-client.js';
-import { camaraBase } from './parliament-wire.js';
+import { camaraBase, upstreamShapeError } from './parliament-wire.js';
 import { projectionFreshness } from './projection-cache.js';
 
 const envelopeSchema = z.object({
@@ -65,10 +65,7 @@ export async function camaraPage<T>(
   );
   const envelope = envelopeSchema.safeParse(data);
   if (!envelope.success) {
-    throw new McpError(
-      JsonRpcErrorCode.ServiceUnavailable,
-      'Câmara returned an invalid list envelope.',
-    );
+    throw upstreamShapeError('Câmara returned an invalid list envelope.');
   }
 
   const { dados, links } = envelope.data;

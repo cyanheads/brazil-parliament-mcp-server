@@ -910,7 +910,49 @@ it.each([
   const result = await runToolContract(getMemberTool, { chamber: 'senado', id: '22' });
   expect(result.isError).toBe(true);
   expect(result.structuredContent).toMatchObject({
-    error: { code: JsonRpcErrorCode.ServiceUnavailable },
+    error: {
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      data: { reason: 'upstream_shape_error', retryable: false },
+    },
   });
+  expect(http.calls).toHaveLength(1);
+});
+
+it('validates party and state filters on brparl_search_members and treats blanks as omitted', async () => {
+  const http = upstream(
+    route(`${senado}/senador/lista/legislatura/56`, {
+      ListaParlamentarLegislatura: { Parlamentares: { Parlamentar: senateMember } },
+    }),
+  );
+  for (const [filters, reason] of [
+    [{ state: 'XX' }, 'state_format'],
+    [{ state: 'São Paulo' }, 'state_format'],
+    [{ party: acute }, 'party_empty'],
+  ] as const) {
+    const invalid = await runToolContract(searchMembersTool, {
+      chamber: 'senado',
+      legislature: 56,
+      ...filters,
+    });
+    expect(invalid).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: { code: JsonRpcErrorCode.ValidationError, data: { reason } },
+      },
+    });
+    expect(wireText(invalid)).toContain(reason);
+  }
+  expect(http.calls).toHaveLength(0);
+
+  success(
+    await runToolContract(searchMembersTool, {
+      chamber: 'senado',
+      legislature: 56,
+      party: '   ',
+      state: ' \t ',
+    }),
+    { items: [{ chamber: 'senado', id: '22' }], total: 1 },
+    ['Órgão Fictício'],
+  );
   expect(http.calls).toHaveLength(1);
 });

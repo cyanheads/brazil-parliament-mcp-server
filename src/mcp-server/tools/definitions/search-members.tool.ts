@@ -7,7 +7,13 @@ import {
   searchMemberRows,
 } from '../../../services/members/member-search.js';
 import { startOperation } from '../../../services/parliament-client.js';
-import { camaraBase, fold, senadoBase } from '../../../services/shared/parliament-wire.js';
+import {
+  camaraBase,
+  fold,
+  normalizePartyFilter,
+  normalizeStateFilter,
+  senadoBase,
+} from '../../../services/shared/parliament-wire.js';
 import {
   chamberSelections,
   rosterPage,
@@ -83,34 +89,69 @@ export const searchMembersTool = tool('brparl_search_members', {
       when: 'The name filter is empty once accents are removed.',
       recovery: 'Pass letters from the parliamentary name, or omit name to list every member.',
     },
+    {
+      reason: 'party_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The party filter is empty once accents are removed.',
+      recovery:
+        'Pass a party abbreviation (or call brparl_list_reference with topic=parties), or omit party.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'state_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The state filter is empty once accents are removed.',
+      recovery: 'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or omit state.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'state_format',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The state filter is not a two-letter Brazilian UF abbreviation.',
+      recovery:
+        'Pass a two-letter Brazilian UF abbreviation such as SP or DF, or call brparl_list_reference with topic=states.',
+      thrownBy: 'service',
+    },
   ],
   async handler(input, ctx) {
     // A folded name with nothing left would substring-match every member.
     if (input.name !== undefined && !fold(input.name).trim())
       throw ctx.fail('name_empty', 'The name filter is empty once accents are removed.');
+    const party = normalizePartyFilter(input.party, 'brparl_search_members');
+    const state = normalizeStateFilter(input.state, 'brparl_search_members');
+    const scopedInput = { ...input, party, state };
     const signal = startOperation(ctx);
-    const chambers = selectedChambers(input.chamber);
-    const { legislature, day } = await memberScope(input, chambers, ctx, signal);
-    const capped = clampLimit(input.limit, 25, 100);
+    const chambers = selectedChambers(scopedInput.chamber);
+    const { legislature, day } = await memberScope(scopedInput, chambers, ctx, signal);
+    const capped = clampLimit(scopedInput.limit, 25, 100);
     const { notice: pageNotice, ...page } = await rosterPage(
       ctx,
       chambers,
-      input.offset,
+      scopedInput.offset,
       capped.limit,
       (chamber) =>
         chamber === 'camara'
           ? `${camaraBase}/deputados`
-          : `${senadoBase}/senador/lista/${input.in_office ? 'atual' : `legislatura/${legislature}`}`,
+          : `${senadoBase}/senador/lista/${scopedInput.in_office ? 'atual' : `legislatura/${legislature}`}`,
       (chamber) =>
-        searchMemberRows(ctx, signal, chamber, input, legislature, day, input.offset, capped.limit),
+        searchMemberRows(
+          ctx,
+          signal,
+          chamber,
+          scopedInput,
+          legislature,
+          day,
+          scopedInput.offset,
+          capped.limit,
+        ),
       {
         legislature,
-        in_office: input.in_office,
-        ...(input.in_office && { date: day }),
-        ...(input.name && { name: input.name }),
-        ...(input.party && { party: input.party }),
-        ...(input.state && { state: input.state }),
-        ...(input.sex && { sex: input.sex }),
+        in_office: scopedInput.in_office,
+        ...(scopedInput.in_office && { date: day }),
+        ...(scopedInput.name && { name: scopedInput.name }),
+        ...(party && { party }),
+        ...(state && { state }),
+        ...(scopedInput.sex && { sex: scopedInput.sex }),
       },
     );
     const notices = [capped.notice, pageNotice];

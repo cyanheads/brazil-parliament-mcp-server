@@ -1,6 +1,15 @@
-/** Accent and case folding: Latin and Greek results, and a cost linear in input length. */
+/** Accent and case folding, filter normalization, and upstream shape errors. */
+import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import { expect, it } from 'vitest';
-import { fold } from '@/services/shared/parliament-wire.js';
+import { isTransient } from '@/services/parliament-client.js';
+import {
+  decode,
+  fold,
+  normalizePartyFilter,
+  normalizeStateFilter,
+  text,
+  upstreamShapeError,
+} from '@/services/shared/parliament-wire.js';
 
 const reference = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
 
@@ -84,3 +93,83 @@ it('keeps fold cost linear in input length', () => {
   }
   expect(sink).toBeGreaterThan(0);
 }, 0);
+
+it('marks upstream shape errors as non-retryable while preserving transient degradation', () => {
+  const err = upstreamShapeError('Bad payload.', { source: 'test/route' });
+  expect(err).toBeInstanceOf(McpError);
+  expect(err.code).toBe(JsonRpcErrorCode.ServiceUnavailable);
+  expect(err.data).toMatchObject({
+    source: 'test/route',
+    reason: 'upstream_shape_error',
+    retryable: false,
+  });
+  expect(isTransient(err)).toBe(true);
+
+  let decodedError: unknown;
+  try {
+    decode(text, 42, 'test/decode');
+  } catch (caught) {
+    decodedError = caught;
+  }
+  expect(decodedError).toBeInstanceOf(McpError);
+  expect((decodedError as McpError).data).toMatchObject({
+    source: 'test/decode',
+    reason: 'upstream_shape_error',
+    retryable: false,
+  });
+});
+
+it('normalizes valid party and UF state filters while rejecting accent-only and non-UF inputs', () => {
+  expect(normalizePartyFilter(undefined, 'test_tool')).toBeUndefined();
+  expect(normalizePartyFilter('   ', 'test_tool')).toBeUndefined();
+  expect(normalizePartyFilter(' união ', 'test_tool')).toBe('UNIÃO');
+  expect(normalizePartyFilter('pcdob', 'test_tool')).toBe('PCDOB');
+
+  expect(normalizeStateFilter(undefined, 'test_tool')).toBeUndefined();
+  expect(normalizeStateFilter('   ', 'test_tool')).toBeUndefined();
+  for (const uf of [
+    'ac',
+    'al',
+    'ap',
+    'am',
+    'ba',
+    'ce',
+    'df',
+    'es',
+    'go',
+    'ma',
+    'mt',
+    'ms',
+    'mg',
+    'pa',
+    'pb',
+    'pr',
+    'pe',
+    'pi',
+    'rj',
+    'rn',
+    'rs',
+    'ro',
+    'rr',
+    'sc',
+    'sp',
+    'se',
+    'to',
+  ]) {
+    expect(normalizeStateFilter(` ${uf} `, 'test_tool')).toBe(uf.toUpperCase());
+  }
+
+  for (const bad of ['\u0301', ' \u0301\u0308 ']) {
+    expect(() => normalizePartyFilter(bad, 'test_tool')).toThrowError(
+      expect.objectContaining({ data: { reason: 'party_empty' } }),
+    );
+    expect(() => normalizeStateFilter(bad, 'test_tool')).toThrowError(
+      expect.objectContaining({ data: { reason: 'state_empty' } }),
+    );
+  }
+  for (const bad of ['São Paulo', 'XX', 'S\u0301P', 'BR']) {
+    expect(() => normalizeStateFilter(bad, 'test_tool')).toThrowError(
+      expect.objectContaining({ data: { reason: 'state_format' } }),
+    );
+  }
+});

@@ -3,10 +3,10 @@
  * @module services/speeches/search-speeches
  */
 import type { Context } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
+import { validationError } from '@cyanheads/mcp-ts-core/errors';
 import { clampLimit, type Page } from '../../mcp-server/tools/shared/page.js';
 import { isNotFound, isTransient, senadoGet, startOperation } from '../parliament-client.js';
-import { brasiliaDay, fold, plusMonths } from '../shared/parliament-wire.js';
+import { brasiliaDay, fold, plusMonths, upstreamShapeError } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { type Speech, type SpeechRow, speechList } from './speech-list.js';
 
@@ -71,7 +71,7 @@ async function transcript(ctx: Context, s: Speech, signal: AbortSignal): Promise
           { signal: loadSignal, accept: 'text' },
         );
         if (typeof response.data !== 'string')
-          throw serviceUnavailable('The Senado transcript endpoint returned an unexpected format.');
+          throw upstreamShapeError('The Senado transcript endpoint returned an unexpected format.');
         return { data: response.data, headers: response.headers };
       });
     } catch (error) {
