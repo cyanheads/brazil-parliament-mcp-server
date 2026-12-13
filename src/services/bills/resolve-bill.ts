@@ -3,7 +3,7 @@
  * @module services/bills/resolve-bill
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable, timeout, validationError } from '@cyanheads/mcp-ts-core/errors';
+import { timeout, validationError } from '@cyanheads/mcp-ts-core/errors';
 import type { Chamber } from '../../mcp-server/tools/shared/page.js';
 import {
   camaraGet,
@@ -13,6 +13,7 @@ import {
   senadoGet,
 } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
+import { upstreamShapeError } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
   type BillIdentifier,
@@ -119,7 +120,7 @@ async function detail(
       },
     );
     if (record.row.id !== id)
-      throw serviceUnavailable(`The ${chamber} detail ID differs from the requested bill ID.`);
+      throw upstreamShapeError(`The ${chamber} detail ID differs from the requested bill ID.`);
     return { ...record, match };
   } catch (error) {
     if (isNotFound(error)) return;
@@ -310,14 +311,14 @@ export async function resolveBill(
             failures.set(
               'senado',
               result.error ??
-                serviceUnavailable('Senado listed a process whose detail is unavailable.'),
+                upstreamShapeError('Senado listed a process whose detail is unavailable.'),
             );
             return;
           }
           if (result.value.row.identifier !== exact.canonical) {
             failures.set(
               'senado',
-              serviceUnavailable(
+              upstreamShapeError(
                 'Senado returned different bill identifiers in its list and detail.',
               ),
             );
@@ -406,7 +407,7 @@ export async function resolveBill(
         failures.set(
           'camara',
           result.error ??
-            serviceUnavailable('Câmara listed a proposition whose detail is unavailable.'),
+            upstreamShapeError('Câmara listed a proposition whose detail is unavailable.'),
         );
     }
   }

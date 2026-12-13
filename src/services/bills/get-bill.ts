@@ -3,12 +3,25 @@
  * @module services/bills/get-bill
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { clampLimit } from '../../mcp-server/tools/shared/page.js';
-import { camaraGet, isNotFound, isTransient, startOperation } from '../parliament-client.js';
-import { cachedProjection } from '../shared/projection-cache.js';
-import { camaraListRow, decode, parseBillIdentifier, parseCamaraBillId } from './bill-record.js';
 import {
+  camaraGet,
+  isNotFound,
+  isTransient,
+  senadoGet,
+  startOperation,
+} from '../parliament-client.js';
+import { upstreamShapeError } from '../shared/parliament-wire.js';
+import { cachedProjection } from '../shared/projection-cache.js';
+import {
+  billSources,
+  camaraListRow,
+  decode,
+  parseBillIdentifier,
+  parseCamaraBillId,
+} from './bill-record.js';
+import {
+  type BillRapporteur,
   type BillStage,
   type BillStep,
   camaraAttachment,
@@ -20,6 +33,8 @@ import {
   distinctRows,
   isSenadoRemittance,
   type SectionCoverage,
+  senadoRapporteur,
+  senadoRapporteurSchema,
   senadoSections,
   sortSteps,
 } from './bill-stage.js';
@@ -78,6 +93,7 @@ async function camaraStage(
   record: Extract<BillRecord, { chamber: 'camara' }>,
   page: History,
   includeRelated: boolean,
+  includeRapporteurs: boolean,
   signal: AbortSignal,
 ): Promise<BillStage> {
   const path = `/proposicoes/${record.row.id}`;
@@ -96,7 +112,7 @@ async function camaraStage(
           envelope.links?.some((link) => link.rel === 'next') ||
           (total !== null && Number(total) !== envelope.dados.length)
         ) {
-          throw serviceUnavailable(`Câmara returned an incomplete ${route} section for the bill.`);
+          throw upstreamShapeError(`Câmara returned an incomplete ${route} section for the bill.`);
         }
         // The count check above runs on the published rows; verbatim repeats drop only after it.
         return { data: distinctRows(envelope.dados.map(project)), headers };
@@ -151,17 +167,62 @@ async function camaraStage(
       related_bills: includeRelated ? published(related, 'unavailable') : notRequested,
       attached_bills: includeRelated ? { status: 'partial', total: null } : notRequested,
       history: published(steps, 'unavailable'),
+      ...(includeRapporteurs && { rapporteurs: { status: 'not_published', total: null } }),
     },
   };
 }
 
-function senateStage(
+async function senateRapporteurs(
+  ctx: Context,
+  processId: string,
+  signal: AbortSignal,
+): Promise<BillRapporteur[] | undefined> {
+  try {
+    return await cachedProjection(
+      `senado-bills:rapporteurs:${processId}`,
+      signal,
+      async (loadSignal) => {
+        const { data, headers } = await senadoGet(
+          ctx,
+          '/processo/relatoria',
+          { idProcesso: processId },
+          { signal: loadSignal },
+        );
+        const rows = decode(
+          z.array(senadoRapporteurSchema),
+          data,
+          'Senado /processo/relatoria',
+        ).map((row) => {
+          if (row.idProcesso && row.idProcesso !== processId) {
+            throw upstreamShapeError(
+              'Senado /processo/relatoria returned a rapporteur for a different process ID.',
+            );
+          }
+          return senadoRapporteur(row);
+        });
+        return { data: distinctRows(rows), headers };
+      },
+    );
+  } catch (error) {
+    const classified = billReadError(ctx, error);
+    if (!isTransient(classified) && !isNotFound(classified)) throw classified;
+    return;
+  }
+}
+
+async function senateStage(
+  ctx: Context,
   record: Extract<BillRecord, { chamber: 'senado' }>,
   page: History,
   includeRelated: boolean,
-): BillStage {
+  includeRapporteurs: boolean,
+  signal: AbortSignal,
+): Promise<BillStage> {
   const raw = record.detail;
   const { authors, related, attached, steps } = senadoSections(raw, includeRelated);
+  const rapporteurs = includeRapporteurs
+    ? await senateRapporteurs(ctx, record.row.id, signal)
+    : undefined;
   const decision = raw.deliberacao;
   return {
     ...record.row,
@@ -174,12 +235,14 @@ function senateStage(
       : undefined,
     authors: authors ?? [],
     ...(includeRelated && { related_bills: related ?? [], attached_bills: attached ?? [] }),
+    ...(includeRapporteurs && rapporteurs !== undefined && { rapporteurs }),
     ...historyFields(steps, page),
     section_coverage: {
       authors: published(authors),
       related_bills: includeRelated ? published(related) : notRequested,
       attached_bills: includeRelated ? published(attached) : notRequested,
       history: published(steps),
+      ...(includeRapporteurs && { rapporteurs: published(rapporteurs, 'unavailable') }),
     },
   };
 }
@@ -191,6 +254,7 @@ export async function getBill(
     history_limit?: number | undefined;
     history_offset: number;
     include_related: boolean;
+    include_rapporteurs: boolean;
   },
 ) {
   const signal = startOperation(ctx);
@@ -198,6 +262,7 @@ export async function getBill(
   const resolved = await resolveBill(ctx, input, signal);
   const page = { history_offset: input.history_offset, history_limit: limit };
   const includeRelated = input.include_related;
+  const includeRapporteurs = input.include_rapporteurs;
   const camara = resolved.records.camara;
   const senate = resolved.records.senado;
   if (!camara && !senate && resolved.identityFailure !== undefined) throw resolved.identityFailure;
@@ -209,12 +274,14 @@ export async function getBill(
       : undefined;
   const initiating_chamber = declaredInitiator ?? objectiveInitiator;
   const first = initiating_chamber ?? input.chamber ?? 'camara';
-  const camaraResult =
+  const [camaraResult, senateResult] = await Promise.all([
     camara?.chamber === 'camara'
-      ? await camaraStage(ctx, camara, page, includeRelated, signal)
-      : undefined;
-  const senateResult =
-    senate?.chamber === 'senado' ? senateStage(senate, page, includeRelated) : undefined;
+      ? camaraStage(ctx, camara, page, includeRelated, includeRapporteurs, signal)
+      : undefined,
+    senate?.chamber === 'senado'
+      ? senateStage(ctx, senate, page, includeRelated, includeRapporteurs, signal)
+      : undefined,
+  ]);
   const stages = [camaraResult, senateResult].filter((stage) => stage !== undefined);
   if (first === 'senado') stages.reverse();
   const disposition =
@@ -229,13 +296,23 @@ export async function getBill(
           source_url: senateResult.source_url,
         }
       : undefined;
+  const rapporteurSources =
+    includeRapporteurs && senate?.chamber === 'senado'
+      ? [`${billSources.senado}/relatoria?idProcesso=${senate.row.id}`]
+      : [];
   return {
     found: stages.length > 0,
     stages,
     initiating_chamber,
     subsequent_disposition: disposition,
     coverage: resolved.coverage,
-    sources: [...new Set([...resolved.sources, ...stages.map((stage) => stage.source_url)])],
+    sources: [
+      ...new Set([
+        ...resolved.sources,
+        ...stages.map((stage) => stage.source_url),
+        ...rapporteurSources,
+      ]),
+    ],
     guidance: stages.length
       ? stageGuidance(stages)
       : resolved.exactCamaraSelector

@@ -28,6 +28,26 @@ const authorSchema = z
     state: z.string().optional().describe('Published state abbreviation.'),
   })
   .describe('A published bill author.');
+const rapporteurSchema = z
+  .object({
+    id: z.string().optional().describe('Published rapporteur assignment ID.'),
+    role: z.string().optional().describe('Published rapporteur role.'),
+    member_id: z.string().optional().describe('Published senator ID.'),
+    member_name: z.string().describe('Published parliamentary name of the rapporteur.'),
+    party: z.string().optional().describe('Published party abbreviation.'),
+    state: z.string().optional().describe('Published state abbreviation.'),
+    body_id: z.string().optional().describe('Published committee or body ID.'),
+    body_sigla: z.string().optional().describe('Published committee or body abbreviation.'),
+    body_name: z.string().optional().describe('Published committee or body name.'),
+    start_date: z.string().optional().describe('Published designation date or timestamp.'),
+    end_date: z
+      .string()
+      .optional()
+      .describe('Published dismissal or conclusion date or timestamp.'),
+    termination_reason: z.string().optional().describe('Published reason the assignment ended.'),
+    current: z.boolean().describe('True when no end_date is published for this assignment.'),
+  })
+  .describe('A published Senado rapporteur assignment.');
 const relatedSchema = z
   .object({
     id: z.string().optional().describe('Published ID for the related record.'),
@@ -92,6 +112,12 @@ export const stageSchema = billRowSchema
       .array(relatedSchema)
       .optional()
       .describe('Bill attachments with an explicit relation, omitted when not requested.'),
+    rapporteurs: z
+      .array(rapporteurSchema)
+      .optional()
+      .describe(
+        'Published Senado rapporteur assignments, included only when include_rapporteurs is true.',
+      ),
     matched_by: matchSchema.describe('Evidence used to include this stage.'),
     last_chamber_step: z
       .boolean()
@@ -114,6 +140,11 @@ export const stageSchema = billRowSchema
         related_bills: sectionSchema.describe('Related bills coverage.'),
         attached_bills: sectionSchema.describe('Machine-readable attachment coverage.'),
         history: sectionSchema.describe('Recorded steps coverage.'),
+        rapporteurs: sectionSchema
+          .optional()
+          .describe(
+            'Rapporteur assignment coverage, present only when include_rapporteurs is true.',
+          ),
       })
       .describe('Availability and counts for supplementary sections.'),
   })
@@ -123,6 +154,7 @@ export type BillStage = z.infer<typeof stageSchema>;
 export type BillMatch = z.infer<typeof matchSchema>;
 export type BillStep = z.infer<typeof stepSchema>;
 export type BillAuthor = z.infer<typeof authorSchema>;
+export type BillRapporteur = z.infer<typeof rapporteurSchema>;
 export type RelatedBill = z.infer<typeof relatedSchema>;
 export type SectionCoverage = z.infer<typeof sectionSchema>;
 
@@ -224,6 +256,43 @@ const senadoStepSchema = z.object({
   colegiado: z.object({ sigla: upstreamText, nome: upstreamText }).nullish(),
   url: upstreamText,
 });
+export const senadoRapporteurSchema = z.object({
+  id: upstreamId,
+  idProcesso: upstreamId,
+  descricaoTipoRelator: upstreamText,
+  codigoParlamentar: upstreamId,
+  nomeParlamentar: z.string().min(1),
+  siglaPartidoParlamentar: upstreamText,
+  ufParlamentar: upstreamText,
+  codigoColegiado: upstreamId,
+  siglaColegiado: upstreamText,
+  nomeColegiado: upstreamText,
+  dataDesignacao: upstreamText,
+  dataDestituicao: upstreamText,
+  descricaoTipoEncerramento: upstreamText,
+});
+
+/** Project one Senado rapporteur assignment from /processo/relatoria. */
+export function senadoRapporteur(raw: z.infer<typeof senadoRapporteurSchema>): BillRapporteur {
+  return {
+    ...(raw.id !== undefined && { id: raw.id }),
+    ...(raw.descricaoTipoRelator !== undefined && { role: raw.descricaoTipoRelator }),
+    ...(raw.codigoParlamentar !== undefined && { member_id: raw.codigoParlamentar }),
+    member_name: raw.nomeParlamentar,
+    ...(raw.siglaPartidoParlamentar !== undefined && { party: raw.siglaPartidoParlamentar }),
+    ...(raw.ufParlamentar !== undefined && { state: raw.ufParlamentar }),
+    ...(raw.codigoColegiado !== undefined && { body_id: raw.codigoColegiado }),
+    ...(raw.siglaColegiado !== undefined && { body_sigla: raw.siglaColegiado }),
+    ...(raw.nomeColegiado !== undefined && { body_name: raw.nomeColegiado }),
+    ...(raw.dataDesignacao !== undefined && { start_date: raw.dataDesignacao }),
+    ...(raw.dataDestituicao !== undefined && { end_date: raw.dataDestituicao }),
+    ...(raw.descricaoTipoEncerramento !== undefined && {
+      termination_reason: raw.descricaoTipoEncerramento,
+    }),
+    current: raw.dataDestituicao === undefined,
+  };
+}
+
 export const senadoDetailSchema = senadoListRow.extend({
   sigla: upstreamText,
   numero: upstreamCode,
@@ -293,7 +362,9 @@ function attachmentRelation(raw: z.infer<typeof senadoAttachmentSchema>): string
  * Drop a row that equals an earlier one in every projected field, keeping source order. Both
  * APIs list some rows more than once; rows differing in any field a caller sees stay separate.
  */
-export function distinctRows<T extends Record<string, string | undefined>>(rows: T[]): T[] {
+export function distinctRows<T extends Record<string, string | boolean | undefined>>(
+  rows: T[],
+): T[] {
   const seen = new Set<string>();
   return rows.filter((row) => {
     const key = JSON.stringify(

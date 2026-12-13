@@ -14,6 +14,8 @@ import {
   upstream,
   wireText,
 } from '../members/contract-fixtures.js';
+import pl2338Relatoria from './fixtures/senado-relatoria-8441243.json' with { type: 'json' };
+import pl8Relatoria from './fixtures/senado-relatoria-8783695.json' with { type: 'json' };
 import {
   nonStandardDetails,
   nonStandardRows,
@@ -1107,5 +1109,240 @@ it('adds no availability notice when both chambers answer a combined search', as
       notice: 'Call brparl_get_bill to read the recorded Câmara status.',
     },
     ['Call brparl_get_bill to read the recorded Câmara status.'],
+  );
+});
+
+it('loads optional Senado rapporteurs when include_rapporteurs is true and omits them by default', async () => {
+  const relatoriaUrl = `${s}/relatoria`;
+  const http = upstream(
+    route(`${s}/8441243`, pl2338),
+    pl2338CamaraMiss,
+    route(relatoriaUrl, pl2338Relatoria, { query: { idProcesso: '8441243' } }),
+    route(`${s}/8783695`, {
+      id: 8783695,
+      identificacao: 'PL 8/2025',
+      sigla: 'PL',
+      numero: '8',
+      ano: 2025,
+    }),
+    route(c, { dados: [] }, { total: 0, query: { siglaTipo: 'PL', numero: '8', ano: '2025' } }),
+    route(relatoriaUrl, pl8Relatoria, { query: { idProcesso: '8783695' } }),
+  );
+
+  // Default: omitted, no relatoria request
+  const omitted = await runToolContract(getBillTool, {
+    chamber: 'senado',
+    id: '8441243',
+    include_related: false,
+  });
+  expect(omitted.structuredContent).not.toHaveProperty('stages.0.rapporteurs');
+  expect(omitted.structuredContent).not.toHaveProperty('stages.0.section_coverage.rapporteurs');
+  expect(http.calls.some(({ request }) => request.url.includes('/processo/relatoria'))).toBe(false);
+
+  // Ended rapporteur assignments (PL 2338/2023)
+  const ended = await runToolContract(getBillTool, {
+    chamber: 'senado',
+    id: '8441243',
+    include_related: false,
+    include_rapporteurs: true,
+  });
+  success(
+    ended,
+    {
+      found: true,
+      sources: expect.arrayContaining([`${relatoriaUrl}?idProcesso=8441243`]),
+      stages: [
+        {
+          id: '8441243',
+          rapporteurs: [
+            {
+              id: '9438182',
+              member_id: '3777',
+              member_name: 'Eduardo Gomes',
+              party: 'PL',
+              state: 'TO',
+              role: 'Relator',
+              body_id: '2629',
+              body_sigla: 'CTIA',
+              start_date: '2023-08-23 14:32:18',
+              end_date: '2024-12-05 12:22:35',
+              termination_reason: 'Deliberação da matéria',
+              current: false,
+            },
+            {
+              id: '9862648',
+              member_id: '3777',
+              member_name: 'Eduardo Gomes',
+              body_id: '1998',
+              body_sigla: 'PLEN',
+              body_name: 'Plenário do Senado Federal',
+              start_date: '2024-12-09 23:28:51',
+              end_date: '2024-12-10 21:04:44',
+              termination_reason: 'Matéria deliberada no plenário',
+              current: false,
+            },
+          ],
+          section_coverage: { rapporteurs: { status: 'ok', total: 2 } },
+        },
+      ],
+    },
+    ['Eduardo Gomes', 'PLEN', 'CTIA', 'Matéria deliberada no plenário', 'Deliberação da matéria'],
+  );
+
+  // Active rapporteur assignment (PL 8/2025) omits null end_date and termination_reason
+  const active = await runToolContract(getBillTool, {
+    chamber: 'senado',
+    id: '8783695',
+    include_related: false,
+    include_rapporteurs: true,
+  });
+  success(
+    active,
+    {
+      found: true,
+      stages: [
+        {
+          id: '8783695',
+          rapporteurs: [
+            {
+              id: '10372528',
+              member_id: '5982',
+              member_name: 'Alessandro Vieira',
+              party: 'MDB',
+              state: 'SE',
+              role: 'Relator',
+              body_id: '834',
+              body_sigla: 'CDH',
+              start_date: '2026-11-27 12:08:00',
+              current: true,
+            },
+          ],
+          section_coverage: { rapporteurs: { status: 'ok', total: 1 } },
+        },
+      ],
+    },
+    ['Alessandro Vieira', 'CDH', '2026-11-27 12:08:00'],
+  );
+  expect(active.structuredContent).not.toHaveProperty('stages.0.rapporteurs.0.end_date');
+  expect(active.structuredContent).not.toHaveProperty('stages.0.rapporteurs.0.termination_reason');
+});
+
+it.each([
+  { label: 'empty array', status: 200, body: [], expectedStatus: 'ok', total: 0 },
+  { label: 'HTTP 404', status: 404, body: {}, expectedStatus: 'unavailable', total: null },
+  { label: 'HTTP 503', status: 503, body: {}, expectedStatus: 'unavailable', total: null },
+  {
+    label: 'malformed body',
+    status: 200,
+    body: { unexpected: true },
+    expectedStatus: 'unavailable',
+    total: null,
+  },
+  {
+    label: 'mismatched idProcesso',
+    status: 200,
+    body: [{ ...pl8Relatoria[0], idProcesso: 9999999 }],
+    expectedStatus: 'unavailable',
+    total: null,
+  },
+])(
+  'reports Senado rapporteurs coverage accurately for $label',
+  async ({ status, body, expectedStatus, total }) => {
+    upstream(
+      route(`${s}/77001`, {
+        id: 77001,
+        identificacao: 'PL 77/2042',
+        sigla: 'PL',
+        numero: '77',
+        ano: 2042,
+      }),
+      route(c, { dados: [] }, { total: 0, query: { siglaTipo: 'PL', numero: '77', ano: '2042' } }),
+      route(`${s}/relatoria`, body, { status, retryAfter: '0', query: { idProcesso: '77001' } }),
+    );
+    const result = await runToolContract(getBillTool, {
+      chamber: 'senado',
+      id: '77001',
+      include_related: false,
+      include_rapporteurs: true,
+    });
+    success(
+      result,
+      {
+        found: true,
+        stages: [
+          {
+            id: '77001',
+            section_coverage: { rapporteurs: { status: expectedStatus, total } },
+          },
+        ],
+      },
+      ['rapporteurs', expectedStatus],
+    );
+    if (expectedStatus === 'ok') {
+      expect(result.structuredContent).toHaveProperty('stages.0.rapporteurs', []);
+    } else {
+      expect(result.structuredContent).not.toHaveProperty('stages.0.rapporteurs');
+    }
+  },
+);
+
+it('marks Câmara rapporteurs as not_published when include_rapporteurs is true', async () => {
+  const http = upstream(
+    route(`${c}/31`, { dados: deputyBill }),
+    route(s, [], { query: { sigla: 'PL', numero: '7', ano: '2042' } }),
+    route(`${c}/31/autores`, { dados: [] }),
+    route(`${c}/31/tramitacoes`, { dados: [] }),
+  );
+  const result = await runToolContract(getBillTool, {
+    chamber: 'camara',
+    id: '31',
+    include_related: false,
+    include_rapporteurs: true,
+  });
+  success(
+    result,
+    {
+      found: true,
+      stages: [
+        {
+          id: '31',
+          section_coverage: { rapporteurs: { status: 'not_published', total: null } },
+        },
+      ],
+    },
+    ['rapporteurs', 'not_published'],
+  );
+  expect(result.structuredContent).not.toHaveProperty('stages.0.rapporteurs');
+  expect(http.calls.some(({ request }) => request.url.includes('/relatoria'))).toBe(false);
+});
+
+it('classifies a malformed bill payload as a non-retryable upstream_shape_error and still degrades in combined mode', async () => {
+  upstream(
+    route(c, { dados: [deputyBill] }, { total: 1, query: { ano: '2042' } }),
+    route(s, { notAnArray: true }, { query: { ano: '2042' } }),
+  );
+  const single = await runToolContract(searchBillsTool, { chamber: 'senado', year: 2042 });
+  expect(single).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: JsonRpcErrorCode.ServiceUnavailable,
+        data: { reason: 'upstream_shape_error', retryable: false },
+      },
+    },
+  });
+  expect(wireText(single)).toContain('upstream_shape_error');
+
+  const combined = await runToolContract(searchBillsTool, { year: 2042 });
+  success(
+    combined,
+    {
+      items: [{ chamber: 'camara', id: '31' }],
+      coverage: [
+        { chamber: 'camara', status: 'ok', total: 1 },
+        { chamber: 'senado', status: 'unavailable', total: null },
+      ],
+    },
+    ['Senado is temporarily unavailable', 'PL 7/2042'],
   );
 });

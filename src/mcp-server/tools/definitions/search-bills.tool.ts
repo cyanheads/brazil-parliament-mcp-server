@@ -56,12 +56,14 @@ export const searchBillsTool = tool('brparl_search_bills', {
     in_progress: z
       .boolean()
       .optional()
-      .describe('Filter Senado processes by whether they remain in progress.'),
+      .describe(
+        'Filter Senado processes by whether they remain in progress. Passing false requires another scoping filter (type, number, year, author_id, subject, norm_number, norm_year, or start_date and end_date); keywords and author name alone are not accepted by Senado.',
+      ),
     start_date: optionalDayInput.describe(
-      'Inclusive presentation start day in YYYY-MM-DD. Pass end_date too.',
+      'Inclusive presentation start day in YYYY-MM-DD. Pass end_date too. Câmara caps ranges at three months; date-only Senado ranges cap at one year unless narrowed by year, number, or in_progress: true.',
     ),
     end_date: optionalDayInput.describe(
-      'Inclusive presentation end day in YYYY-MM-DD. Pass start_date too.',
+      'Inclusive presentation end day in YYYY-MM-DD. Pass start_date too. Câmara caps ranges at three months; date-only Senado ranges cap at one year unless narrowed by year, number, or in_progress: true.',
     ),
     ...pageInputs,
   }),
@@ -120,8 +122,17 @@ export const searchBillsTool = tool('brparl_search_bills', {
     {
       reason: 'date_window_exceeded',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'The presentation date range exceeds the applicable chamber limit.',
-      recovery: 'Shorten the presentation window or use one identifier year without date bounds.',
+      when: 'The presentation date range exceeds the Câmara three-month limit or the Senado one-year limit for date-only searches.',
+      recovery:
+        'Use a range of at most three months for Câmara (or up to one year with chamber=senado), add year, number, or in_progress: true for Senado, or pass year without date bounds.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'scope_required',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A Senado search sets in_progress to false without a required scoping selector (keywords and author name alone do not satisfy Senado).',
+      recovery:
+        'Add type, number, year (such as year: 2023), author_id, subject, norm_number, norm_year, or start_date and end_date alongside in_progress: false.',
       thrownBy: 'service',
     },
     {

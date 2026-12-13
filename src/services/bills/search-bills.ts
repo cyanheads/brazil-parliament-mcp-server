@@ -12,7 +12,7 @@ import {
 } from '../../mcp-server/tools/shared/page.js';
 import { isTransient, startOperation } from '../parliament-client.js';
 import { camaraPage, camaraPages } from '../shared/camara-pages.js';
-import { plusMonths } from '../shared/parliament-wire.js';
+import { BRAZILIAN_UF, plusMonths } from '../shared/parliament-wire.js';
 import {
   type BillRow,
   billSources,
@@ -159,12 +159,7 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
       'Select Câmara or Senado explicitly for author_id or subject in brparl_search_bills.',
       { reason: 'filter_unsupported_for_chamber' },
     );
-  if (
-    state &&
-    !/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(
-      state,
-    )
-  ) {
+  if (state && !BRAZILIAN_UF.test(state)) {
     throw validationError(
       'Use a Brazilian UF abbreviation for author_state in brparl_search_bills.',
       { reason: 'state_format' },
@@ -206,15 +201,27 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
       throw validationError('Start date must be on or before end date in brparl_search_bills.', {
         reason: 'date_invalid',
       });
-    if (
-      (camaraSupported && last > plusMonths(first, 3)) ||
-      (senadoSupported && !year && !number && progress !== true && last > plusMonths(first, 12))
-    ) {
+    if (camaraSupported && last > plusMonths(first, 3)) {
       throw validationError(
-        'The presentation date range exceeds the chamber limit. Call brparl_search_bills with year and no date bounds, one identifier year per query.',
+        'The presentation date range exceeds the Câmara limit of three months. Shorten the range, set chamber=senado (up to one year), or call brparl_search_bills with year and no date bounds.',
         { reason: 'date_window_exceeded' },
       );
     }
+    if (senadoSupported && !year && !number && progress !== true && last > plusMonths(first, 12)) {
+      throw validationError(
+        'The presentation date range exceeds the Senado limit of one year for date-only searches. Shorten the range, add year, number, or in_progress: true, or call brparl_search_bills with year and no date bounds.',
+        { reason: 'date_window_exceeded' },
+      );
+    }
+  }
+  const hasSenateClosedSelector = Boolean(
+    type || number || year !== undefined || authorId || subject || normScope || (start && end),
+  );
+  if (senadoSupported && progress === false && !hasSenateClosedSelector) {
+    throw validationError(
+      'Senado requires a scoping filter alongside in_progress: false (keywords and author name alone are rejected upstream). Pass type, number, year, author_id, subject, norm_number, norm_year, or start_date and end_date — for example, year: 2023.',
+      { reason: 'scope_required' },
+    );
   }
   const signal = startOperation(ctx);
   const coverage: Coverage[] = [];

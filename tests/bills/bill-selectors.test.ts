@@ -444,3 +444,123 @@ it.each([
   expect(wireText(result)).toContain('brparl_search_bills');
   expect(mock.calls).toHaveLength(0);
 });
+
+it('enforces the Câmara 3-month ceiling and Senado 1-year date-only ceiling on presentation dates', async () => {
+  const mock = upstream(route(propositions, { dados: [bill] }, { total: 1 }), route(processes, []));
+  // Câmara allows exactly 3 months; rejects 3 months + 1 day
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'camara',
+      start_date: '2025-01-01',
+      end_date: '2025-04-01',
+    }),
+    { total: 1 },
+    ['PL 2338/2023'],
+  );
+  const camaraOver = await runToolContract(searchBillsTool, {
+    chamber: 'camara',
+    start_date: '2025-01-01',
+    end_date: '2025-04-02',
+  });
+  expect(camaraOver).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: -32007,
+        message: expect.stringContaining('three months'),
+        data: { reason: 'date_window_exceeded' },
+      },
+    },
+  });
+  expect(wireText(camaraOver)).toContain('three months');
+
+  // Combined mode enforces Câmara's 3-month ceiling
+  const bothOver = await runToolContract(searchBillsTool, {
+    start_date: '2025-01-01',
+    end_date: '2025-04-02',
+  });
+  expect(bothOver).toMatchObject({
+    isError: true,
+    structuredContent: { error: { data: { reason: 'date_window_exceeded' } } },
+  });
+
+  // Senado allows up to 1 year on date-only scope; rejects 1 year + 1 day; year lifts the ceiling
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'senado',
+      start_date: '2024-01-01',
+      end_date: '2025-01-01',
+    }),
+    { total: 0 },
+    ['"total" ` ` 0'],
+  );
+  const senadoOver = await runToolContract(searchBillsTool, {
+    chamber: 'senado',
+    start_date: '2024-01-01',
+    end_date: '2025-01-02',
+  });
+  expect(senadoOver).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: -32007,
+        message: expect.stringContaining('one year'),
+        data: { reason: 'date_window_exceeded' },
+      },
+    },
+  });
+  expect(wireText(senadoOver)).toContain('one year');
+
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'senado',
+      year: 2023,
+      start_date: '2023-01-01',
+      end_date: '2025-01-02',
+    }),
+    { total: 0 },
+    ['"total" ` ` 0'],
+  );
+  expect(mock.calls).toHaveLength(3);
+});
+
+it('requires an additional Senado narrowing scope for in_progress=false while allowing in_progress=true unscoped', async () => {
+  const mock = upstream(route(processes, []));
+  for (const rejected of [
+    { chamber: 'senado', in_progress: false },
+    { in_progress: false },
+    { chamber: 'senado', in_progress: false, keywords: 'educacao' },
+    { chamber: 'senado', in_progress: false, author: 'Paim' },
+  ] as const) {
+    const result = await runToolContract(searchBillsTool, rejected);
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: {
+        error: { code: -32007, data: { reason: 'scope_required' } },
+      },
+    });
+    expect(wireText(result)).toContain('scope_required');
+  }
+  expect(mock.calls).toHaveLength(0);
+
+  for (const allowed of [
+    { chamber: 'senado', in_progress: true },
+    { chamber: 'senado', in_progress: false, type: 'PL' },
+    { chamber: 'senado', in_progress: false, number: '2338' },
+    { chamber: 'senado', in_progress: false, year: 2023 },
+    { chamber: 'senado', in_progress: false, author_id: '825' },
+    { chamber: 'senado', in_progress: false, subject: '146' },
+    { chamber: 'senado', in_progress: false, norm_number: '14133' },
+    { chamber: 'senado', in_progress: false, norm_year: 2021 },
+    {
+      chamber: 'senado',
+      in_progress: false,
+      start_date: '2024-01-01',
+      end_date: '2024-06-01',
+    },
+  ] as const) {
+    const result = await runToolContract(searchBillsTool, allowed);
+    expect(result.isError).not.toBe(true);
+  }
+  expect(mock.calls).toHaveLength(9);
+});

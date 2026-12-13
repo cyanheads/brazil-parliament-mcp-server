@@ -3,8 +3,7 @@
  * @module services/bills/bill-record
  */
 import { z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
-import { camaraBase, senadoBase } from '../shared/parliament-wire.js';
+import { camaraBase, senadoBase, upstreamShapeError } from '../shared/parliament-wire.js';
 
 export const billSources = {
   camara: `${camaraBase}/proposicoes`,
@@ -132,7 +131,7 @@ export const upstreamCode = z
 /** Parse and explain an integration error without reflecting raw upstream values. */
 export function decode<T>(schema: z.ZodType<T>, value: unknown, route: string): T {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw serviceUnavailable(`Unexpected bill response from ${route}.`);
+  if (!parsed.success) throw upstreamShapeError(`Unexpected bill response from ${route}.`);
   return parsed.data;
 }
 
@@ -168,7 +167,7 @@ export function camaraBill(raw: z.infer<typeof camaraListRow>): BillRow {
   const type = yearZero ? parseBillType(raw.siglaTipo ?? '') : tuple?.type;
   const identifier = yearZero && raw.id ? `camara:${raw.id}` : tuple?.canonical;
   if (!raw.id || !type || !identifier)
-    throw serviceUnavailable('Câmara returned a proposition without a usable identifier.');
+    throw upstreamShapeError('Câmara returned a proposition without a usable identifier.');
   return {
     chamber: 'camara',
     id: raw.id,
@@ -231,7 +230,7 @@ export function senadoBill(
       published.year !== detailTuple.year ||
       (detailTuple.reissue && published.reissue !== detailTuple.reissue))
   ) {
-    throw serviceUnavailable('Senado returned conflicting bill and reissue identifiers.');
+    throw upstreamShapeError('Senado returned conflicting bill and reissue identifiers.');
   }
   const tuple = published?.reissue ? published : (detailTuple ?? published);
   const label = tuple
@@ -242,7 +241,7 @@ export function senadoBill(
       }
     : raw.identificacao && verbatimLabel(raw.identificacao, detail.sigla);
   if (!raw.id || !label)
-    throw serviceUnavailable('Senado returned a process without a usable bill identifier.');
+    throw upstreamShapeError('Senado returned a process without a usable bill identifier.');
   const norm = raw.normaGerada;
   const generated =
     typeof norm === 'string'
