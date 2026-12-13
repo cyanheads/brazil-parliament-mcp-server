@@ -98,6 +98,7 @@ it('reads every senator’s receipts with totals by senator and supplier reach f
     items: [
       {
         chamber: 'senado',
+        receipt_id: '2281378',
         member_id: '35',
         year: 2025,
         month: 12,
@@ -112,6 +113,7 @@ it('reads every senator’s receipts with totals by senator and supplier reach f
       },
       {
         chamber: 'senado',
+        receipt_id: '2296909',
         member_id: '6372',
         year: 2025,
         month: 12,

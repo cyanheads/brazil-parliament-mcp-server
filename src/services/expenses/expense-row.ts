@@ -3,10 +3,14 @@
  * @module services/expenses/expense-row
  */
 import { z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { upstreamShapeError } from '../shared/parliament-wire.js';
 
 export const expenseRow = z.object({
   chamber: z.enum(['camara', 'senado']).describe('Chamber publishing this expense.'),
+  receipt_id: z
+    .string()
+    .optional()
+    .describe('Senado CEAPS receipt identifier from the annual file; omitted for Câmara.'),
   member_id: z
     .string()
     .optional()
@@ -93,7 +97,7 @@ export function maskFormattedCpfs(value: string): string {
 export function brl(value: number): string {
   const [whole, fraction = ''] = String(value).split('.');
   if (whole === undefined || !/^-?\d+$/.test(whole) || !/^\d{0,2}$/.test(fraction)) {
-    throw serviceUnavailable(
+    throw upstreamShapeError(
       'The source returned an amount that cannot be represented in BRL cents.',
     );
   }

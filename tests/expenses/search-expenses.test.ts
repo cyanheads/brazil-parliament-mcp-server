@@ -283,7 +283,12 @@ it.each(['valorDocumento', 'valorGlosa', 'valorLiquido'] as const)(
     });
     expect(result).toMatchObject({
       isError: true,
-      structuredContent: { error: { code: JsonRpcErrorCode.ServiceUnavailable } },
+      structuredContent: {
+        error: {
+          code: JsonRpcErrorCode.ServiceUnavailable,
+          data: { reason: 'upstream_shape_error', retryable: false },
+        },
+      },
       content: [{ type: 'text', text: expect.stringContaining('unrecognized CEAP receipt') }],
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -567,6 +572,7 @@ it('keeps the exact member-scoped keys and values in both chambers', async () =>
     items: [
       {
         chamber: 'senado',
+        receipt_id: '2269190',
         year: 2025,
         month: 9,
         date: '2025-09-29',
@@ -578,6 +584,7 @@ it('keeps the exact member-scoped keys and values in both chambers', async () =>
       },
       {
         chamber: 'senado',
+        receipt_id: '2271161',
         year: 2025,
         month: 9,
         date: '2025-09-18',
@@ -752,6 +759,7 @@ it('masks CPF numbers in Senado receipt text while keeping look-alikes and suppl
   expect(JSON.parse(JSON.stringify(receipts.map((entry) => entry.row)))).toStrictEqual([
     {
       ...row,
+      receipt_id: '3',
       supplier: masked.supplier,
       supplier_id: '12.345.678/0001-95',
       document_number: cpf.documentBare,
@@ -760,6 +768,7 @@ it('masks CPF numbers in Senado receipt text while keeping look-alikes and suppl
     },
     {
       ...row,
+      receipt_id: '2',
       supplier: masked.supplier,
       supplier_id: '12.345.678/0001-95',
       document_number: '000.***.***-53',
@@ -767,6 +776,7 @@ it('masks CPF numbers in Senado receipt text while keeping look-alikes and suppl
     },
     {
       ...row,
+      receipt_id: '1',
       supplier: 'Papelaria fictícia 2028',
       supplier_id: '98.765.432/0001-98',
       document_number: '77',
@@ -831,4 +841,83 @@ it('masks CPF numbers in Câmara supplier names and formatted receipt numbers on
   expect(result.text).toContain('000.***.***-53');
   for (const value of [cpf.inName, cpf.documentFormatted])
     expect(JSON.stringify(result)).not.toContain(value);
+});
+
+it('echoes the six-month Câmara window only when both year and month are omitted, and notes multi-year month queries', async () => {
+  fetchMock.mockImplementation(async () =>
+    Response.json(
+      { dados: [{ ...receipt, ano: 2024, mes: 6 }] },
+      { headers: { 'x-total-count': '1' } },
+    ),
+  );
+  const neither = success(
+    await runToolContract(searchExpensesTool, { chamber: 'camara', member_id: '9070' }),
+  );
+  expect(neither.data).toMatchObject({
+    coverage: [{ applied_scope: { window: 'last six months' } }],
+  });
+  expect(neither.data).not.toHaveProperty('notice');
+
+  const monthOnly = success(
+    await runToolContract(searchExpensesTool, { chamber: 'camara', member_id: '9071', month: 6 }),
+  );
+  expect(monthOnly.data).toMatchObject({
+    coverage: [{ applied_scope: { month: 6 } }],
+    notice: expect.stringContaining('across multiple accounting years'),
+  });
+  expect(monthOnly.data).not.toHaveProperty('coverage.0.applied_scope.window');
+  expect(monthOnly.text).not.toContain('last six months');
+  expect(monthOnly.text).toContain('across multiple accounting years');
+
+  const both = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: '9072',
+      year: 2024,
+      month: 6,
+    }),
+  );
+  expect(both.data).toMatchObject({
+    coverage: [{ applied_scope: { year: 2024, month: 6 } }],
+  });
+  expect(both.data).not.toHaveProperty('coverage.0.applied_scope.window');
+  expect(both.data).not.toHaveProperty('notice');
+});
+
+it('preserves distinct Senado receipt_id values for otherwise identical CEAPS rows', async () => {
+  const row = {
+    ano: 2016,
+    mes: 4,
+    data: '2016-04-10',
+    tipoDespesa: 'Material',
+    fornecedor: 'Papelaria Duplicada',
+    documento: '100',
+    codSenador: 9080,
+    valorReembolsado: 50,
+  };
+  fetchMock.mockImplementation(async (url) => {
+    if (url.pathname.endsWith('/despesas_ceaps/2016'))
+      return Response.json([
+        { ...row, id: 7001 },
+        { ...row, id: 7002 },
+      ]);
+    return Response.json({}, { status: 404 });
+  });
+  const result = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'senado',
+      year: 2016,
+      member_id: '9080',
+    }),
+  );
+  expect(result.data).toMatchObject({
+    total: 2,
+    grand_total: '100.00',
+    items: [
+      { receipt_id: '7002', amount: '50.00' },
+      { receipt_id: '7001', amount: '50.00' },
+    ],
+  });
+  expect(result.text).toContain('"receipt_id" ` ` "7002"');
+  expect(result.text).toContain('"receipt_id" ` ` "7001"');
 });

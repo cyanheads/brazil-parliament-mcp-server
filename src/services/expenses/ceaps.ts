@@ -3,9 +3,8 @@
  * @module services/expenses/ceaps
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import { senadoAdminGet } from '../parliament-client.js';
-import { compareCode, senadoAdminBase } from '../shared/parliament-wire.js';
+import { compareCode, senadoAdminBase, upstreamShapeError } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
   brl,
@@ -70,7 +69,7 @@ export function senateYear(ctx: Context, year: number, signal: AbortSignal): Pro
       const response = await senadoAdminGet(ctx, ceapsPath(year), {}, { signal: loadSignal });
       const parsed = annualFile.safeParse(response.data);
       if (!parsed.success)
-        throw serviceUnavailable('The Senate returned an unrecognized annual CEAPS file.');
+        throw upstreamShapeError('Senado returned an unrecognized annual CEAPS file.');
       const supplierKeys = new Map<string, number>();
       const names = new Map<string, string | null>();
       const receipts = parsed.data.map((s): SenateReceipt => {
@@ -97,6 +96,7 @@ export function senateYear(ctx: Context, year: number, signal: AbortSignal): Pro
           receiptId: s.id,
           row: {
             chamber: 'senado',
+            receipt_id: s.id,
             year: s.ano,
             month: s.mes,
             date: s.data ?? undefined,
@@ -199,11 +199,11 @@ export async function senateTotals(
   );
   const parsed = senatorSummary.safeParse(response.data);
   if (!parsed.success)
-    throw serviceUnavailable('The Senate returned an unrecognized yearly quota summary.');
+    throw upstreamShapeError('Senado returned an unrecognized yearly quota summary.');
   const [record, ...conflicting] = parsed.data.data.filter((item) => item.ano === year);
   if (!record) return;
   if (conflicting.length)
-    throw serviceUnavailable('The Senate returned conflicting yearly quota summaries.');
+    throw upstreamShapeError('Senado returned conflicting yearly quota summaries.');
   const quota = record.cotas;
   return {
     total: brl(quota.totalValor),

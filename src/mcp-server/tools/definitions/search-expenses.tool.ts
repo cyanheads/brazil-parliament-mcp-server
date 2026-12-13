@@ -44,7 +44,7 @@ const supplierPattern =
 export const searchExpensesTool = tool('brparl_search_expenses', {
   title: 'Search Brazilian Quota Expenses',
   description:
-    'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. In Senado, omit member_id to read every senator’s receipts for the year with totals by senator. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
+    'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. In Senado, omit member_id to read every senator’s receipts for the year with totals by senator, and each receipt carries receipt_id. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     chamber: z.enum(['camara', 'senado']).describe('Chamber of the member.'),
@@ -63,7 +63,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       .max(9999)
       .optional()
       .describe(
-        'Four-digit quota accounting year. Defaults to the last six months in Câmara or the current year in Senado.',
+        'Four-digit quota accounting year. In Câmara, omitting both year and month defaults to the last six months, while passing month without year returns that calendar month across multiple years. In Senado, omitting year defaults to the current year.',
       ),
     month: z
       .number()
@@ -211,9 +211,17 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
           'Câmara receipts show possible sign discrepancies. Signed totals use the API’s reported amounts. Computed totals sum gross less disallowed across all matching receipts.',
         );
       sources.push(`${camaraBase}/deputados/${member}/despesas`);
-      if (input.year === undefined) scope.window = 'last six months';
-      else scope.year = input.year;
-      if (input.month !== undefined) scope.month = input.month;
+      if (input.year === undefined && input.month === undefined) {
+        scope.window = 'last six months';
+      } else {
+        if (input.year !== undefined) scope.year = input.year;
+        if (input.month !== undefined) scope.month = input.month;
+        if (input.year === undefined && input.month !== undefined) {
+          notices.push(
+            'Câmara month-only expense searches return that calendar month across multiple accounting years. Pass year to scope results to a single year.',
+          );
+        }
+      }
     } else {
       if (supplier?.length === 11) throw ctx.fail('senado_filter_unsupported');
       const year = input.year ?? Number(brasiliaDay().slice(0, 4));

@@ -3,9 +3,10 @@
  * @module services/expenses/camara-expenses
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { notFound, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { notFound } from '@cyanheads/mcp-ts-core/errors';
 import { isNotFound } from '../parliament-client.js';
 import { camaraPages } from '../shared/camara-pages.js';
+import { upstreamShapeError } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
   brl,
@@ -37,7 +38,7 @@ const receipt = z.object({
 function decodeReceipt(data: unknown) {
   const parsed = receipt.safeParse(data);
   if (!parsed.success)
-    throw serviceUnavailable('The Câmara returned an unrecognized CEAP receipt.');
+    throw upstreamShapeError('The Câmara returned an unrecognized CEAP receipt.');
   const s = parsed.data;
   const net = brl(s.valorLiquido);
   const row = {
