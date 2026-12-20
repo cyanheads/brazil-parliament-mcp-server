@@ -113,6 +113,29 @@ async function camaraBills(
 const noResults =
   'Try Portuguese keywords, specify the identifier year for older bills, or call brparl_list_reference with topic=bill_types.';
 
+const doubleQuotesAndSpace = /["\u{201C}\u{201D}\u{00AB}\u{00BB}\s]+/gu;
+
+/** Replace double-quote characters with spaces, collapse whitespace, and trim. */
+export function sanitizeQuotedFilter(value: string): string {
+  return value.replace(doubleQuotesAndSpace, ' ').trim();
+}
+
+function normalizeBillTextFilter(
+  value: string | undefined,
+  field: 'author' | 'keywords',
+): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  const cleaned = sanitizeQuotedFilter(trimmed);
+  if (!cleaned) {
+    throw validationError(
+      `The ${field} filter is empty once double quotes are removed in brparl_search_bills.`,
+      { reason: `${field}_empty` },
+    );
+  }
+  return cleaned;
+}
+
 /** Search live bills, concatenating Câmara before Senado in combined mode. */
 export async function searchBills(ctx: Context, input: BillSearch): Promise<Page<BillRow>> {
   const { chamber, offset } = input;
@@ -123,8 +146,8 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const billNumber = numberText ? parseBillNumber(numberText) : undefined;
   const number = billNumber?.number;
   const reissue = billNumber?.reissue;
-  const keywords = input.keywords?.trim() || undefined;
-  const author = input.author?.trim() || undefined;
+  const keywords = normalizeBillTextFilter(input.keywords, 'keywords');
+  const author = normalizeBillTextFilter(input.author, 'author');
   const authorIdText = input.author_id?.trim();
   const authorId = positiveId(authorIdText);
   const subjectText = input.subject?.trim();

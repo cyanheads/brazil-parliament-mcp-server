@@ -564,3 +564,257 @@ it('requires an additional Senado narrowing scope for in_progress=false while al
   }
   expect(mock.calls).toHaveLength(9);
 });
+
+const camaraPachecoCapture = {
+  dados: [
+    {
+      id: 13479,
+      uri: 'https://dadosabertos.camara.leg.br/api/v2/proposicoes/13479',
+      siglaTipo: 'PDC',
+      codTipo: 135,
+      numero: 2,
+      ano: 1999,
+      ementa: 'Aprova a Programação Monetária relativa ao primeiro trimestre de 1999.',
+      dataApresentacao: '1999-02-25T00:00',
+    },
+    {
+      id: 13499,
+      uri: 'https://dadosabertos.camara.leg.br/api/v2/proposicoes/13499',
+      siglaTipo: 'PDC',
+      codTipo: 135,
+      numero: 42,
+      ano: 1999,
+      ementa: 'Aprova a Programação Monetária relativa ao segundo trimestre de 1999.',
+      dataApresentacao: '1999-04-07T00:00',
+    },
+  ],
+};
+const camaraDavilaCapture = {
+  dados: [
+    {
+      id: 340741,
+      uri: 'https://dadosabertos.camara.leg.br/api/v2/proposicoes/340741',
+      siglaTipo: 'PEC',
+      codTipo: 136,
+      numero: 4,
+      ano: 2007,
+      ementa: 'Dá nova redação ao art. 55 da Constituição Federal.',
+      dataApresentacao: '2007-02-14T14:52',
+    },
+  ],
+};
+const camaraAiCapture = {
+  dados: [
+    {
+      id: 2349685,
+      uri: 'https://dadosabertos.camara.leg.br/api/v2/proposicoes/2349685',
+      siglaTipo: 'PL',
+      codTipo: 139,
+      numero: 759,
+      ano: 2023,
+      ementa: 'Regulamenta os sistemas de Inteligência Artificial, e dá outras providências.',
+      dataApresentacao: '2023-03-01T15:20',
+    },
+  ],
+};
+const senadoPachecoCapture = [
+  {
+    id: 8083359,
+    identificacao: 'PEC 13/2021',
+    casaIdentificadora: 'SF',
+    codigoMateria: 148543,
+    dataApresentacao: '2020-11-06',
+    ementa: 'Acrescenta o art. 115 ao Ato das Disposições Constitucionais Transitórias.',
+    tramitando: 'Não',
+  },
+  {
+    id: 8024583,
+    identificacao: 'PL 534/2021',
+    casaIdentificadora: 'SF',
+    codigoMateria: 146696,
+    dataApresentacao: '2021-02-23',
+    ementa: 'Dispõe sobre a responsabilidade civil relativa a eventos adversos pós-vacinação.',
+    tramitando: 'Não',
+  },
+];
+
+it('preserves apostrophes, hyphens, accents, and blank-as-omitted on author and keywords', async () => {
+  const mock = upstream(
+    route(propositions, camaraDavilaCapture, { query: { autor: '"D\'Ávila"' }, total: 1 }),
+    route(propositions, camaraPachecoCapture, { query: { autor: '"João-Paulo"' }, total: 2 }),
+    route(propositions, { dados: [] }, { total: 0 }),
+  );
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'camara',
+      author: " D'Ávila ",
+      limit: 1,
+    }),
+    { items: [{ identifier: 'PEC 4/2007' }], total: 1 },
+    ['PEC 4/2007'],
+  );
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'camara',
+      author: 'João-Paulo',
+      limit: 1,
+    }),
+    { items: [{ identifier: 'PDC 2/1999' }], total: 2 },
+    ['PDC 2/1999'],
+  );
+  success(
+    await runToolContract(searchBillsTool, {
+      chamber: 'camara',
+      author: '   ',
+      keywords: '\t ',
+    }),
+    {
+      items: [],
+      total: 0,
+      coverage: [{ chamber: 'camara', applied_scope: { activity_window_days: 30 } }],
+    },
+    ['activity_window_days'],
+  );
+  const blankUrl = new URL(mock.calls[2]!.request.url);
+  expect(blankUrl.searchParams.has('autor')).toBe(false);
+  expect(blankUrl.searchParams.has('keywords')).toBe(false);
+  expect(mock.calls).toHaveLength(3);
+});
+
+it('strips straight, curly, and guillemet double quotes from author and keywords across both chambers', async () => {
+  const mock = upstream(
+    route(propositions, camaraPachecoCapture, {
+      query: { autor: '"Rodrigo Pacheco"' },
+      total: 2,
+    }),
+    route(propositions, camaraAiCapture, {
+      query: { keywords: 'inteligência artificial', ano: '2023' },
+      total: 1,
+    }),
+    route(processes, senadoPachecoCapture, { query: { autor: 'Rodrigo Pacheco', ano: '2021' } }),
+    route(processes, senadoPachecoCapture, {
+      query: { termo: 'inteligência artificial', ano: '2023' },
+    }),
+    // Simulate real upstream failure modes if raw double quotes leak through.
+    route(propositions, { detail: 'blocked' }, { status: 403 }),
+    route(processes, []),
+  );
+
+  for (const author of [
+    'Rodrigo "Pacheco"',
+    '"Rodrigo Pacheco"',
+    'Rodrigo \u{201C}Pacheco\u{201D}',
+    'Rodrigo \u{00AB}Pacheco\u{00BB}',
+    'Rodrigo"Pacheco',
+  ]) {
+    const camaraRes = await runToolContract(searchBillsTool, {
+      chamber: 'camara',
+      author,
+      limit: 2,
+    });
+    success(
+      camaraRes,
+      { items: [{ identifier: 'PDC 2/1999' }, { identifier: 'PDC 42/1999' }], total: 2 },
+      ['PDC 2/1999', 'PDC 42/1999'],
+    );
+    const senadoRes = await runToolContract(searchBillsTool, {
+      chamber: 'senado',
+      author,
+      year: 2021,
+    });
+    success(
+      senadoRes,
+      { items: [{ identifier: 'PL 534/2021' }, { identifier: 'PEC 13/2021' }], total: 2 },
+      ['PL 534/2021', 'PEC 13/2021'],
+    );
+  }
+
+  const bothRes = await runToolContract(searchBillsTool, {
+    chamber: 'both',
+    author: 'Rodrigo "Pacheco"',
+    year: 2021,
+    limit: 2,
+  });
+  success(
+    bothRes,
+    {
+      coverage: [
+        { chamber: 'camara', status: 'ok', total: 2 },
+        { chamber: 'senado', status: 'ok', total: 2 },
+      ],
+    },
+    ['PDC 2/1999'],
+  );
+
+  for (const keywords of [
+    'inteligência "artificial"',
+    '"inteligência artificial"',
+    'inteligência \u{201C}artificial\u{201D}',
+    'inteligência \u{00AB}artificial\u{00BB}',
+  ]) {
+    success(
+      await runToolContract(searchBillsTool, {
+        chamber: 'camara',
+        keywords,
+        year: 2023,
+        limit: 1,
+      }),
+      { items: [{ identifier: 'PL 759/2023' }], total: 1 },
+      ['PL 759/2023'],
+    );
+    success(
+      await runToolContract(searchBillsTool, {
+        chamber: 'senado',
+        keywords,
+        year: 2023,
+      }),
+      { total: 2 },
+      ['PL 534/2021'],
+    );
+  }
+
+  // 5 author variants * 2 chambers + 1 both (2 calls) + 4 keywords variants * 2 chambers = 20
+  expect(mock.calls).toHaveLength(20);
+});
+
+it.each([
+  { field: 'author', value: '""', reason: 'author_empty' },
+  { field: 'author', value: '\u{00AB}\u{00BB}', reason: 'author_empty' },
+  { field: 'author', value: '\u{201C}\u{201D}', reason: 'author_empty' },
+  { field: 'author', value: '"  "', reason: 'author_empty' },
+  { field: 'keywords', value: '""', reason: 'keywords_empty' },
+  { field: 'keywords', value: '\u{201C}\u{201D}', reason: 'keywords_empty' },
+  { field: 'keywords', value: ' \u{00AB} \u{00BB} ', reason: 'keywords_empty' },
+] as const)(
+  'rejects quote-only $field ($value) with $reason and zero upstream requests across chambers',
+  async ({ field, value, reason }) => {
+    const mock = upstream(route(propositions, { dados: [] }, { total: 0 }), route(processes, []));
+    for (const chamber of ['camara', 'senado', 'both'] as const) {
+      const result = await runToolContract(searchBillsTool, { chamber, [field]: value });
+      expect(result).toMatchObject({
+        isError: true,
+        structuredContent: {
+          error: {
+            code: -32007,
+            data: {
+              reason,
+              recovery: { hint: expect.stringContaining('double quotes') },
+            },
+          },
+        },
+      });
+      const rendered = wireText(result);
+      expect(rendered).toContain(reason);
+      expect(rendered).toContain('double quotes');
+    }
+    expect(mock.calls).toHaveLength(0);
+  },
+);
+
+it('documents quote handling in brparl_search_bills input descriptions', () => {
+  const schema = z.toJSONSchema(searchBillsTool.input, { io: 'input' }) as {
+    properties: Record<string, { description?: string }>;
+  };
+  expect(schema.properties.author?.description).toContain('Double-quote characters are ignored');
+  expect(schema.properties.keywords?.description).toContain('Double-quote characters are ignored');
+});

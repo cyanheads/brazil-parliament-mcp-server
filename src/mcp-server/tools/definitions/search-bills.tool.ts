@@ -34,8 +34,14 @@ export const searchBillsTool = tool('brparl_search_bills', {
       .max(9999)
       .optional()
       .describe('Four-digit year in the bill identifier.'),
-    keywords: z.string().optional().describe('Portuguese keywords describing the bill.'),
-    author: z.string().optional().describe('Bill author name.'),
+    keywords: z
+      .string()
+      .optional()
+      .describe('Portuguese keywords describing the bill. Double-quote characters are ignored.'),
+    author: z
+      .string()
+      .optional()
+      .describe('Bill author name. Double-quote characters are ignored.'),
     author_id: optionalDecimalInput.describe(
       'Member ID from brparl_search_members. Select that member’s chamber.',
     ),
@@ -133,6 +139,21 @@ export const searchBillsTool = tool('brparl_search_bills', {
       when: 'A Senado search sets in_progress to false without a required scoping selector (keywords and author name alone do not satisfy Senado).',
       recovery:
         'Add type, number, year (such as year: 2023), author_id, subject, norm_number, norm_year, or start_date and end_date alongside in_progress: false.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'author_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The author filter contains only double-quote characters and whitespace.',
+      recovery: 'Pass the author name without double quotes, or omit author to broaden the search.',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'keywords_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The keywords filter contains only double-quote characters and whitespace.',
+      recovery:
+        'Pass Portuguese keywords without double quotes, or omit keywords to broaden the search.',
       thrownBy: 'service',
     },
     {
