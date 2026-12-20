@@ -1,6 +1,6 @@
 # brazil-parliament-mcp-server - Directory Structure
 
-Generated on: 2026-12-13 13:55:36
+Generated on: 2026-12-20 18:47:54
 
 ```text
 brazil-parliament-mcp-server/
@@ -232,9 +232,12 @@ brazil-parliament-mcp-server/
 │   └── votes/
 │       ├── fixtures/
 │       │   ├── camara-votacoes-2025-10-23-24.json
+│       │   ├── senado-colegiados.json
 │       │   ├── senado-orientacao-bancada-20241212.json
 │       │   ├── senado-reuniao-13252.json
 │       │   ├── senado-votacao-442701.json
+│       │   ├── senado-votacao-comissao-cpipandemia-2021.json
+│       │   ├── senado-votacao-comissao-plc-38-2017.json
 │       │   └── senado-votacao-comissao-plp-68-2024.json
 │       ├── vote-detail.test.ts
 │       └── vote-search.test.ts
@@ -260,6 +263,7 @@ brazil-parliament-mcp-server/
 ├── server.json
 ├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.scripts.json
 └── vitest.config.ts
 ```
 
