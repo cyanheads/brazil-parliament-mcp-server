@@ -1,0 +1,2228 @@
+{
+  "VotacoesComissao": {
+    "noNamespaceSchemaLocation": "https://legis.senado.leg.br/dadosabertos/dados/VotacoesComissaov1.xsd",
+    "Metadados": {
+      "Versao": "20/12/2026 15:21:40",
+      "VersaoServico": "1",
+      "DataVersaoServico": "2019-04-17"
+    },
+    "Votacoes": {
+      "Votacao": [
+        {
+          "CodigoVotacao": "15765",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6142",
+          "DataHoraInicioReuniao": "2017-06-06T10:11:00",
+          "NumeroReuniaoColegiado": "21",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "38",
+          "SiglaColegiado": "CAE",
+          "NomeColegiado": "Comissão de Assuntos Econômicos",
+          "CodigoParlamentarPresidente": "3396",
+          "NomeParlamentarPresidente": "Tasso Jereissati",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Emenda nº 210 - Destacada",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "1249",
+                "NomeParlamentar": "Kátia Abreu",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "72",
+                "NomeParlamentar": "Roberto Requião",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "87",
+                "NomeParlamentar": "Garibaldi Alves Filho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "2207",
+                "NomeParlamentar": "Raimundo Lira",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3695",
+                "NomeParlamentar": "Lindbergh Farias",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "40",
+                "NomeParlamentar": "José Agripino",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5164",
+                "NomeParlamentar": "Ataídes Oliveira",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3634",
+                "NomeParlamentar": "Flexa Ribeiro",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4560",
+                "NomeParlamentar": "Sérgio Petecão",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5112",
+                "NomeParlamentar": "José Medeiros",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5540",
+                "NomeParlamentar": "Fernando Bezerra Coelho",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4575",
+                "NomeParlamentar": "Lídice da Mata",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "558",
+                "NomeParlamentar": "Vanessa Grazziotin",
+                "SiglaPartidoParlamentar": "PCdoB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1173",
+                "NomeParlamentar": "Wellington Fagundes",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "11",
+          "TotalVotosNao": "14",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "16367",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6272",
+          "DataHoraInicioReuniao": "2017-06-28T10:08:00",
+          "NumeroReuniaoColegiado": "25",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "34",
+          "SiglaColegiado": "CCJ",
+          "NomeColegiado": "Comissão de Constituição, Justiça e Cidadania",
+          "CodigoParlamentarPresidente": "16",
+          "NomeParlamentarPresidente": "Edison Lobão",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Relatório do Senador Romero Jucá, ressalvados os destaques",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "73",
+                "NomeParlamentar": "Romero Jucá",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "35",
+                "NomeParlamentar": "Jader Barbalho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4994",
+                "NomeParlamentar": "Eduardo Braga",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5000",
+                "NomeParlamentar": "Marta Suplicy",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4990",
+                "NomeParlamentar": "Jorge Viana",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "825",
+                "NomeParlamentar": "Paulo Paim",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3741",
+                "NomeParlamentar": "Paulo Bauer",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5529",
+                "NomeParlamentar": "Antonio Anastasia",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "90",
+                "NomeParlamentar": "José Serra",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1023",
+                "NomeParlamentar": "Maria do Carmo Alves",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5533",
+                "NomeParlamentar": "Lasier Martins",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "A",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3823",
+                "NomeParlamentar": "Benedito de Lira",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5070",
+                "NomeParlamentar": "Wilder Morais",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3",
+                "NomeParlamentar": "Antonio Carlos Valadares",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "677",
+                "NomeParlamentar": "Roberto Rocha",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4767",
+                "NomeParlamentar": "Eduardo Lopes",
+                "SiglaPartidoParlamentar": "PRB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "16",
+          "TotalVotosNao": "9",
+          "TotalVotosAbstencao": "1"
+        },
+        {
+          "CodigoVotacao": "15585",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6142",
+          "DataHoraInicioReuniao": "2017-06-06T10:11:00",
+          "NumeroReuniaoColegiado": "21",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "38",
+          "SiglaColegiado": "CAE",
+          "NomeColegiado": "Comissão de Assuntos Econômicos",
+          "CodigoParlamentarPresidente": "3396",
+          "NomeParlamentarPresidente": "Tasso Jereissati",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Relatório ao PLC 38/2017 ressalvados os destaques",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "1249",
+                "NomeParlamentar": "Kátia Abreu",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "72",
+                "NomeParlamentar": "Roberto Requião",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "87",
+                "NomeParlamentar": "Garibaldi Alves Filho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "2207",
+                "NomeParlamentar": "Raimundo Lira",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4990",
+                "NomeParlamentar": "Jorge Viana",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3695",
+                "NomeParlamentar": "Lindbergh Farias",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "90",
+                "NomeParlamentar": "José Serra",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "40",
+                "NomeParlamentar": "José Agripino",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5164",
+                "NomeParlamentar": "Ataídes Oliveira",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4560",
+                "NomeParlamentar": "Sérgio Petecão",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5112",
+                "NomeParlamentar": "José Medeiros",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5540",
+                "NomeParlamentar": "Fernando Bezerra Coelho",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4575",
+                "NomeParlamentar": "Lídice da Mata",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "558",
+                "NomeParlamentar": "Vanessa Grazziotin",
+                "SiglaPartidoParlamentar": "PCdoB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1173",
+                "NomeParlamentar": "Wellington Fagundes",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "14",
+          "TotalVotosNao": "11",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "15762",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6142",
+          "DataHoraInicioReuniao": "2017-06-06T10:11:00",
+          "NumeroReuniaoColegiado": "21",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "38",
+          "SiglaColegiado": "CAE",
+          "NomeColegiado": "Comissão de Assuntos Econômicos",
+          "CodigoParlamentarPresidente": "3396",
+          "NomeParlamentarPresidente": "Tasso Jereissati",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Emenda nº 18 - Destacada",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "1249",
+                "NomeParlamentar": "Kátia Abreu",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "87",
+                "NomeParlamentar": "Garibaldi Alves Filho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "2207",
+                "NomeParlamentar": "Raimundo Lira",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "73",
+                "NomeParlamentar": "Romero Jucá",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4990",
+                "NomeParlamentar": "Jorge Viana",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3695",
+                "NomeParlamentar": "Lindbergh Farias",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "40",
+                "NomeParlamentar": "José Agripino",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5164",
+                "NomeParlamentar": "Ataídes Oliveira",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3634",
+                "NomeParlamentar": "Flexa Ribeiro",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4560",
+                "NomeParlamentar": "Sérgio Petecão",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3823",
+                "NomeParlamentar": "Benedito de Lira",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5540",
+                "NomeParlamentar": "Fernando Bezerra Coelho",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4575",
+                "NomeParlamentar": "Lídice da Mata",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "558",
+                "NomeParlamentar": "Vanessa Grazziotin",
+                "SiglaPartidoParlamentar": "PCdoB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1173",
+                "NomeParlamentar": "Wellington Fagundes",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "11",
+          "TotalVotosNao": "14",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "15763",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6142",
+          "DataHoraInicioReuniao": "2017-06-06T10:11:00",
+          "NumeroReuniaoColegiado": "21",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "38",
+          "SiglaColegiado": "CAE",
+          "NomeColegiado": "Comissão de Assuntos Econômicos",
+          "CodigoParlamentarPresidente": "3396",
+          "NomeParlamentarPresidente": "Tasso Jereissati",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Emenda nº 89 - Destacada",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "1249",
+                "NomeParlamentar": "Kátia Abreu",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "72",
+                "NomeParlamentar": "Roberto Requião",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "87",
+                "NomeParlamentar": "Garibaldi Alves Filho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "2207",
+                "NomeParlamentar": "Raimundo Lira",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "73",
+                "NomeParlamentar": "Romero Jucá",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3695",
+                "NomeParlamentar": "Lindbergh Farias",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "40",
+                "NomeParlamentar": "José Agripino",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5164",
+                "NomeParlamentar": "Ataídes Oliveira",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3634",
+                "NomeParlamentar": "Flexa Ribeiro",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4560",
+                "NomeParlamentar": "Sérgio Petecão",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5112",
+                "NomeParlamentar": "José Medeiros",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5540",
+                "NomeParlamentar": "Fernando Bezerra Coelho",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4575",
+                "NomeParlamentar": "Lídice da Mata",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "558",
+                "NomeParlamentar": "Vanessa Grazziotin",
+                "SiglaPartidoParlamentar": "PCdoB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1173",
+                "NomeParlamentar": "Wellington Fagundes",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "11",
+          "TotalVotosNao": "14",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "15907",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6239",
+          "DataHoraInicioReuniao": "2017-06-20T10:29:00",
+          "NumeroReuniaoColegiado": "22",
+          "TipoReuniao": "Extraordinária",
+          "CodigoColegiado": "40",
+          "SiglaColegiado": "CAS",
+          "NomeColegiado": "Comissão de Assuntos Sociais",
+          "CodigoParlamentarPresidente": "5000",
+          "NomeParlamentarPresidente": "Marta Suplicy",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Relatório do Sen. Ricardo Ferraço, ressalvados os destaques",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "5100",
+                "NomeParlamentar": "Hélio José",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1176",
+                "NomeParlamentar": "Waldemir Moka",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5531",
+                "NomeParlamentar": "Elmano Férrer",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5140",
+                "NomeParlamentar": "Airton Sandoval",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "825",
+                "NomeParlamentar": "Paulo Paim",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "374",
+                "NomeParlamentar": "Paulo Rocha",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5182",
+                "NomeParlamentar": "Regina Sousa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5132",
+                "NomeParlamentar": "Dalirio Beber",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4721",
+                "NomeParlamentar": "Eduardo Amorim",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3634",
+                "NomeParlamentar": "Flexa Ribeiro",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4988",
+                "NomeParlamentar": "Ana Amélia",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4575",
+                "NomeParlamentar": "Lídice da Mata",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4763",
+                "NomeParlamentar": "Vicentinho Alves",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "9",
+          "TotalVotosNao": "10",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "16364",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6272",
+          "DataHoraInicioReuniao": "2017-06-28T10:08:00",
+          "NumeroReuniaoColegiado": "25",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "34",
+          "SiglaColegiado": "CCJ",
+          "NomeColegiado": "Comissão de Constituição, Justiça e Cidadania",
+          "CodigoParlamentarPresidente": "16",
+          "NomeParlamentarPresidente": "Edison Lobão",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "EMENDA Nº 512 AO PLC 38/2017",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "73",
+                "NomeParlamentar": "Romero Jucá",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "35",
+                "NomeParlamentar": "Jader Barbalho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4994",
+                "NomeParlamentar": "Eduardo Braga",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5000",
+                "NomeParlamentar": "Marta Suplicy",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4990",
+                "NomeParlamentar": "Jorge Viana",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "825",
+                "NomeParlamentar": "Paulo Paim",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3741",
+                "NomeParlamentar": "Paulo Bauer",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5529",
+                "NomeParlamentar": "Antonio Anastasia",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "90",
+                "NomeParlamentar": "José Serra",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5197",
+                "NomeParlamentar": "Cássio Cunha Lima",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5533",
+                "NomeParlamentar": "Lasier Martins",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3823",
+                "NomeParlamentar": "Benedito de Lira",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5070",
+                "NomeParlamentar": "Wilder Morais",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3",
+                "NomeParlamentar": "Antonio Carlos Valadares",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "677",
+                "NomeParlamentar": "Roberto Rocha",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4767",
+                "NomeParlamentar": "Eduardo Lopes",
+                "SiglaPartidoParlamentar": "PRB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "10",
+          "TotalVotosNao": "16",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "16365",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6272",
+          "DataHoraInicioReuniao": "2017-06-28T10:08:00",
+          "NumeroReuniaoColegiado": "25",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "34",
+          "SiglaColegiado": "CCJ",
+          "NomeColegiado": "Comissão de Constituição, Justiça e Cidadania",
+          "CodigoParlamentarPresidente": "16",
+          "NomeParlamentarPresidente": "Edison Lobão",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "EMENDA Nº 595 AO PLC 38/2017",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "73",
+                "NomeParlamentar": "Romero Jucá",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "35",
+                "NomeParlamentar": "Jader Barbalho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4994",
+                "NomeParlamentar": "Eduardo Braga",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5000",
+                "NomeParlamentar": "Marta Suplicy",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4990",
+                "NomeParlamentar": "Jorge Viana",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "825",
+                "NomeParlamentar": "Paulo Paim",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3741",
+                "NomeParlamentar": "Paulo Bauer",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5529",
+                "NomeParlamentar": "Antonio Anastasia",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "90",
+                "NomeParlamentar": "José Serra",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5197",
+                "NomeParlamentar": "Cássio Cunha Lima",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5533",
+                "NomeParlamentar": "Lasier Martins",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3823",
+                "NomeParlamentar": "Benedito de Lira",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5070",
+                "NomeParlamentar": "Wilder Morais",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3",
+                "NomeParlamentar": "Antonio Carlos Valadares",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "677",
+                "NomeParlamentar": "Roberto Rocha",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4767",
+                "NomeParlamentar": "Eduardo Lopes",
+                "SiglaPartidoParlamentar": "PRB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "10",
+          "TotalVotosNao": "16",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "16360",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6272",
+          "DataHoraInicioReuniao": "2017-06-28T10:08:00",
+          "NumeroReuniaoColegiado": "25",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "34",
+          "SiglaColegiado": "CCJ",
+          "NomeColegiado": "Comissão de Constituição, Justiça e Cidadania",
+          "CodigoParlamentarPresidente": "16",
+          "NomeParlamentarPresidente": "Edison Lobão",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "EMENDA Nº 605 AO PLC 38/2017",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "73",
+                "NomeParlamentar": "Romero Jucá",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "35",
+                "NomeParlamentar": "Jader Barbalho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4994",
+                "NomeParlamentar": "Eduardo Braga",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5000",
+                "NomeParlamentar": "Marta Suplicy",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4990",
+                "NomeParlamentar": "Jorge Viana",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "825",
+                "NomeParlamentar": "Paulo Paim",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3741",
+                "NomeParlamentar": "Paulo Bauer",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5529",
+                "NomeParlamentar": "Antonio Anastasia",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "90",
+                "NomeParlamentar": "José Serra",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5197",
+                "NomeParlamentar": "Cássio Cunha Lima",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5533",
+                "NomeParlamentar": "Lasier Martins",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3823",
+                "NomeParlamentar": "Benedito de Lira",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5070",
+                "NomeParlamentar": "Wilder Morais",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3",
+                "NomeParlamentar": "Antonio Carlos Valadares",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "677",
+                "NomeParlamentar": "Roberto Rocha",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4767",
+                "NomeParlamentar": "Eduardo Lopes",
+                "SiglaPartidoParlamentar": "PRB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "10",
+          "TotalVotosNao": "16",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "15764",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "6142",
+          "DataHoraInicioReuniao": "2017-06-06T10:11:00",
+          "NumeroReuniaoColegiado": "21",
+          "TipoReuniao": "Ordinária",
+          "CodigoColegiado": "38",
+          "SiglaColegiado": "CAE",
+          "NomeColegiado": "Comissão de Assuntos Econômicos",
+          "CodigoParlamentarPresidente": "3396",
+          "NomeParlamentarPresidente": "Tasso Jereissati",
+          "IdentificacaoMateria": "PLC 38/2017",
+          "DescricaoIdentificacaoMateria": "Projeto de Lei da Câmara n° 38, de 2017",
+          "DescricaoVotacao": "Emenda nº 190 - Destacada",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "1249",
+                "NomeParlamentar": "Kátia Abreu",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "72",
+                "NomeParlamentar": "Roberto Requião",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "87",
+                "NomeParlamentar": "Garibaldi Alves Filho",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "2207",
+                "NomeParlamentar": "Raimundo Lira",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5527",
+                "NomeParlamentar": "Simone Tebet",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3372",
+                "NomeParlamentar": "Valdir Raupp",
+                "SiglaPartidoParlamentar": "PMDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5006",
+                "NomeParlamentar": "Gleisi Hoffmann",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "615",
+                "NomeParlamentar": "José Pimentel",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3695",
+                "NomeParlamentar": "Lindbergh Farias",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4697",
+                "NomeParlamentar": "Ângela Portela",
+                "SiglaPartidoParlamentar": "PDT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3713",
+                "NomeParlamentar": "Fátima Bezerra",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "635",
+                "NomeParlamentar": "Ricardo Ferraço",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "40",
+                "NomeParlamentar": "José Agripino",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5164",
+                "NomeParlamentar": "Ataídes Oliveira",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3634",
+                "NomeParlamentar": "Flexa Ribeiro",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4560",
+                "NomeParlamentar": "Sérgio Petecão",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5112",
+                "NomeParlamentar": "José Medeiros",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5540",
+                "NomeParlamentar": "Fernando Bezerra Coelho",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4575",
+                "NomeParlamentar": "Lídice da Mata",
+                "SiglaPartidoParlamentar": "PSB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "558",
+                "NomeParlamentar": "Vanessa Grazziotin",
+                "SiglaPartidoParlamentar": "PCdoB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1173",
+                "NomeParlamentar": "Wellington Fagundes",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "715",
+                "NomeParlamentar": "Armando Monteiro",
+                "SiglaPartidoParlamentar": "PTB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5108",
+                "NomeParlamentar": "Cidinho Santos",
+                "SiglaPartidoParlamentar": "PR",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "11",
+          "TotalVotosNao": "14",
+          "TotalVotosAbstencao": "0"
+        }
+      ]
+    }
+  }
+}

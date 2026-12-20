@@ -20,6 +20,7 @@ import {
 } from '../bills/bill-record.js';
 import { resolveBill } from '../bills/resolve-bill.js';
 import { isTransient, startOperation } from '../parliament-client.js';
+import { getReferenceRows } from '../reference/reference-service.js';
 import { brasiliaDay, fold, plusMonths } from '../shared/parliament-wire.js';
 import { camaraBillVotes, camaraDateVotes } from './camara-vote-search.js';
 import { recordedSenateVote, senateCommitteeVotes, senateVotes } from './vote-records.js';
@@ -59,6 +60,10 @@ function within(date: string, first?: string, last?: string) {
   return (!first || date >= first) && (!last || date <= last);
 }
 
+function chamberNames(chambers: readonly Chamber[]) {
+  return chambers.map((house) => (house === 'camara' ? 'Câmara' : 'Senado')).join(' and ');
+}
+
 /** Search vote records with Câmara first and Senado second in combined pages. */
 export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page<VoteRow>> {
   const { chamber, offset } = input;
@@ -70,29 +75,50 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const billTuple = billText && !camaraBillId ? parseBillIdentifier(billText) : undefined;
   const bill = camaraBillId ? `camara:${camaraBillId}` : billTuple?.canonical;
   const bodyText = input.body?.trim();
-  const plenary = bodyText?.toLowerCase() === 'plenary';
+  const bodyLower = bodyText?.toLowerCase();
+  const plenary = bodyLower === 'plenary';
+  const allCommittees = bodyLower === 'committees';
+  const isPlenAlias = bodyLower === 'plen';
   const bodyId = plenary ? '180' : positiveId(bodyText);
   const committeeSigla =
-    bodyText && !plenary && !bodyId && committeeSiglaPattern.test(bodyText)
+    bodyText &&
+    !plenary &&
+    !allCommittees &&
+    !isPlenAlias &&
+    !bodyId &&
+    committeeSiglaPattern.test(bodyText)
       ? bodyText.toUpperCase()
       : undefined;
+  const committeeSearch = Boolean(committeeSigla || allCommittees);
   const senatorText = input.senator_id?.trim();
   const senator = positiveId(senatorText);
   if (billText && !bill)
     throw validationError('Pass a bill identifier such as PL 2338/2023 to brparl_search_votes.', {
       reason: 'identifier_format',
     });
-  if (camaraBillId && (chamber === 'senado' || senator || committeeSigla))
-    throw validationError('Use Câmara scope without senator_id for a camara: bill selector.', {
-      reason: 'filter_unsupported_for_chamber',
-      recovery: {
-        hint: 'Use Câmara scope and omit senator_id when passing a camara: bill selector.',
-      },
+  if (isPlenAlias)
+    throw validationError('Use body=plenary instead of PLEN in brparl_search_votes.', {
+      reason: 'body_format',
     });
-  if (bodyText && !bodyId && !committeeSigla)
+  if (bodyText && !bodyId && !committeeSigla && !allCommittees)
     throw validationError(
-      'Pass body=plenary, a Câmara body ID, or a Senado committee abbreviation such as CCJ to brparl_search_votes.',
+      'Pass body=plenary, committees (Senado bill searches), a positive Câmara numeric code, or a Senado committee abbreviation such as CCJ to brparl_search_votes.',
       { reason: 'body_format' },
+    );
+  if (chamber === 'camara' && committeeSigla)
+    throw validationError(
+      'Câmara body filters accept plenary or a positive numeric code; use chamber=senado for a Senado committee abbreviation in brparl_search_votes.',
+      { reason: 'body_format' },
+    );
+  if (camaraBillId && (chamber === 'senado' || senator || committeeSearch))
+    throw validationError(
+      'Use Câmara scope without senator_id or Senado committee body filters for a camara: bill selector.',
+      {
+        reason: 'filter_unsupported_for_chamber',
+        recovery: {
+          hint: 'Use Câmara scope and omit senator_id and Senado committee body filters when passing a camara: bill selector.',
+        },
+      },
     );
   if (senatorText && !senator)
     throw validationError('Pass a positive Senado senator_id to brparl_search_votes.');
@@ -101,16 +127,16 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       reason: 'date_pair_required',
     });
 
-  const camaraSupported = chamber !== 'senado' && !senator && !committeeSigla;
+  const camaraSupported = chamber !== 'senado' && !senator && !committeeSearch;
   const senadoSupported = chamber !== 'camara' && !camaraBillId && (!bodyId || plenary);
   if (!camaraSupported && !senadoSupported) {
-    if (committeeSigla) {
+    if (allCommittees) {
       throw validationError(
-        'Select Senado for a Senado committee abbreviation, and remove incompatible Câmara filters in brparl_search_votes.',
+        'Select Senado for body=committees, and remove incompatible Câmara filters in brparl_search_votes.',
         {
           reason: 'filter_unsupported_for_chamber',
           recovery: {
-            hint: 'Use chamber=senado (or chamber=both) with a Senado committee abbreviation such as CCJ, and remove Câmara-only filters.',
+            hint: 'Use chamber=senado (or chamber=both) with body=committees and bill, and remove Câmara-only filters.',
           },
         },
       );
@@ -120,19 +146,39 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       { reason: 'filter_unsupported_for_chamber' },
     );
   }
+  let first: Date | undefined;
+  let last: Date | undefined;
   if (start && end) {
-    const first = dateValue(start);
-    const last = dateValue(end);
+    first = dateValue(start);
+    last = dateValue(end);
     if (first > last)
       throw validationError('Use start_date on or before end_date in brparl_search_votes.', {
         reason: 'date_invalid',
       });
-    if (senadoSupported && !bill && (!senator || committeeSigla) && last > plusMonths(first, 12)) {
-      throw validationError(
-        'Use a range of at most one calendar year in brparl_search_votes for a date-only Senado search.',
-        { reason: 'date_window_exceeded' },
-      );
-    }
+  }
+  if (senadoSupported && allCommittees && !bill) {
+    throw validationError(
+      'body=committees requires bill in brparl_search_votes (Senado all-committee vote searches are bill-scoped).',
+      {
+        reason: 'scope_required',
+        recovery: {
+          hint: 'Pass bill (such as PLC 38/2017) with body=committees, or pass a specific Senado committee abbreviation such as CCJ with start_date and end_date.',
+        },
+      },
+    );
+  }
+  if (
+    first &&
+    last &&
+    senadoSupported &&
+    !bill &&
+    (!senator || committeeSigla) &&
+    last > plusMonths(first, 12)
+  ) {
+    throw validationError(
+      'Use a range of at most one calendar year in brparl_search_votes for a date-only Senado search.',
+      { reason: 'date_window_exceeded' },
+    );
   }
   if (senadoSupported && committeeSigla && !bill && !(start && end)) {
     throw validationError(
@@ -147,8 +193,8 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const camaraStart = start ?? (bill ? undefined : iso(monthStart));
   const camaraEnd = end ?? (bill ? undefined : iso(today));
   const senateStart =
-    start ?? (bill || senator || committeeSigla ? undefined : iso(plusMonths(today, -12)));
-  const senateEnd = end ?? (bill || senator || committeeSigla ? undefined : iso(today));
+    start ?? (bill || senator || committeeSearch ? undefined : iso(plusMonths(today, -12)));
+  const senateEnd = end ?? (bill || senator || committeeSearch ? undefined : iso(today));
   const camaraScope = {
     ...(camaraStart && { start_date: camaraStart }),
     ...(camaraEnd && { end_date: camaraEnd }),
@@ -156,21 +202,23 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
     ...(bill && { bill }),
   };
   const senateScope = {
-    body: committeeSigla ?? 'plenary',
+    body: allCommittees ? 'committees' : (committeeSigla ?? 'plenary'),
     ...(senateStart && { start_date: senateStart }),
     ...(senateEnd && { end_date: senateEnd }),
     ...(senator && { senator_id: senator }),
     ...(bill && { bill }),
   };
   const committeePath =
-    senadoSupported && committeeSigla
+    senadoSupported && committeeSearch
       ? billTuple
         ? `/votacaoComissao/materia/${encodeURIComponent(billTuple.type)}/${billTuple.number}/${billTuple.year}`
-        : `/votacaoComissao/comissao/${encodeURIComponent(committeeSigla)}`
+        : committeeSigla
+          ? `/votacaoComissao/comissao/${encodeURIComponent(committeeSigla)}`
+          : undefined
       : undefined;
   const signal = startOperation(ctx);
-  const resolved =
-    bill && !committeeSigla
+  let resolved =
+    bill && !committeeSearch
       ? await resolveBill(
           ctx,
           { identifier: bill },
@@ -179,6 +227,18 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
         )
       : undefined;
   const failures: unknown[] = [];
+  let senateCommitteeRawCount = 0;
+  let senateCommitteeMatchedCount = 0;
+  const timedOut = () => signal.aborted && signal.reason?.name === 'TimeoutError';
+  function throwIfDeadlineExceeded(error: unknown): never {
+    if (timedOut() && !isTransient(error)) {
+      throw new McpError(
+        JsonRpcErrorCode.Timeout,
+        'The vote search exceeded its deadline. Retry brparl_search_votes with narrower dates.',
+      );
+    }
+    throw error;
+  }
   async function load<T>(house: Chamber, run: () => Promise<T>): Promise<T | undefined> {
     try {
       if (
@@ -191,8 +251,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       return await run();
     } catch (error) {
       ctx.signal.throwIfAborted();
-      if (!isTransient(error) && !(signal.aborted && signal.reason?.name === 'TimeoutError'))
-        throw error;
+      if (!isTransient(error) && !timedOut()) throw error;
       failures.push(error);
       return undefined;
     }
@@ -226,23 +285,29 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
       : undefined,
     senadoSupported
       ? load('senado', async () => {
-          if (committeeSigla && committeePath) {
+          if (committeeSearch && committeePath) {
             const compact = (day: string) => day.replaceAll('-', '');
             const query = {
-              ...(billTuple && { comissao: committeeSigla }),
               ...(senateStart && { dataInicio: compact(senateStart) }),
               ...(senateEnd && { dataFim: compact(senateEnd) }),
             };
-            const targetSigla = fold(committeeSigla);
+            const targetSigla = committeeSigla ? fold(committeeSigla) : undefined;
             const rows = await senateCommitteeVotes(ctx, committeePath, query, signal);
-            return rows
+            senateCommitteeRawCount = rows.length;
+            const committeeRows =
+              billTuple && targetSigla
+                ? // Senado `/votacaoComissao/materia/...` returns all committees, so filter locally.
+                  rows.filter(
+                    (vote) =>
+                      vote.committeeSigla !== undefined &&
+                      fold(vote.committeeSigla) === targetSigla,
+                  )
+                : rows;
+            senateCommitteeMatchedCount = committeeRows.length;
+            return committeeRows
               .filter(
                 (vote) =>
                   within(vote.row.date, senateStart, senateEnd) &&
-                  // Senado `/votacaoComissao/materia/...` ignores `comissao=`, so filter locally.
-                  (!billTuple ||
-                    (vote.committeeSigla !== undefined &&
-                      fold(vote.committeeSigla) === targetSigla)) &&
                   (!senator ||
                     vote.members?.some(({ row }) => row.id === senator && recordedSenateVote(row))),
               )
@@ -293,15 +358,42 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
         })
       : undefined,
   ]);
-  if (!camara && !senate) {
-    const error = failures[0];
-    if (signal.aborted && signal.reason?.name === 'TimeoutError' && !isTransient(error)) {
-      throw new McpError(
-        JsonRpcErrorCode.Timeout,
-        'The vote search exceeded its deadline. Retry brparl_search_votes with narrower dates.',
+  if (!camara && !senate) throwIfDeadlineExceeded(failures[0]);
+  if (committeeSigla && senate && senateCommitteeMatchedCount === 0) {
+    let committees: Awaited<ReturnType<typeof getReferenceRows>>;
+    try {
+      committees = await getReferenceRows(ctx, signal, 'senado', 'committees');
+    } catch (error) {
+      ctx.signal.throwIfAborted();
+      throwIfDeadlineExceeded(error);
+    }
+    const target = fold(committeeSigla);
+    const known = committees.some(
+      (row) =>
+        row.details?.sigla !== undefined &&
+        fold(row.details.sigla) === target &&
+        (row.details.category === undefined || fold(row.details.category) !== 'PLENARIO'),
+    );
+    if (!known) {
+      throw validationError(
+        `No votes matched and Senado has no active committee with abbreviation ${committeeSigla} in brparl_search_votes.`,
+        { reason: 'body_format' },
       );
     }
-    throw error;
+  }
+  if (bill && committeeSearch && senate && senateCommitteeRawCount === 0) {
+    try {
+      resolved = await resolveBill(ctx, { identifier: bill }, signal, 'senado');
+    } catch (error) {
+      ctx.signal.throwIfAborted();
+      if (
+        (error instanceof McpError && error.code === JsonRpcErrorCode.RequestCancelled) ||
+        (error instanceof Error && error.name === 'AbortError') ||
+        (!(error instanceof McpError) && !timedOut())
+      ) {
+        throw error;
+      }
+    }
   }
   const coverage: Coverage[] = [];
   if (chamber !== 'senado')
@@ -346,14 +438,46 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
     else if (camara && next < camara.total) continuation = { chamber: 'camara', offset: next };
   }
   const notices = notice ? [notice] : [];
-  if (total === 0)
+  const notFoundChambers =
+    bill && !camaraBillId
+      ? (resolved?.coverage
+          .filter((entry) => entry.status === 'not_found_under_known_numbers')
+          .map((entry) => entry.chamber) ?? [])
+      : [];
+  if (notFoundChambers.length) {
+    const verb = notFoundChambers.length === 1 ? 'has' : 'have';
     notices.push(
-      camaraBillId && !resolved?.records.camara
-        ? 'Câmara did not return a proposition for this exact ID. Check the identifier in brparl_search_bills.'
-        : bill
-          ? 'Symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.'
-          : 'Widen the dates or find a body ID with brparl_list_reference using topic=committees and a query such as CCJC.',
+      `${chamberNames(notFoundChambers)} ${verb} no bill record under ${bill}; it may carry another number there. Call brparl_search_bills to find chamber-specific identifiers.`,
     );
+  }
+  if (total === 0) {
+    if (camaraBillId && !resolved?.records.camara) {
+      notices.push(
+        'Câmara did not return a proposition for this exact ID. Check the identifier in brparl_search_bills.',
+      );
+    } else if (bill) {
+      const resolvedEmptyChambers: Chamber[] = [];
+      if (camaraSupported && resolved?.records.camara && camara?.total === 0)
+        resolvedEmptyChambers.push('camara');
+      if (
+        senadoSupported &&
+        senate?.length === 0 &&
+        (Boolean(resolved?.records.senado) || (committeeSearch && senateCommitteeRawCount > 0))
+      )
+        resolvedEmptyChambers.push('senado');
+      if (resolvedEmptyChambers.length) {
+        notices.push(
+          notFoundChambers.length
+            ? `${chamberNames(resolvedEmptyChambers)} resolved the bill with no roll calls; symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.`
+            : 'Symbolic approvals can leave no roll call. Call brparl_get_bill with this identifier to read the recorded outcome.',
+        );
+      }
+    } else {
+      notices.push(
+        'Widen the dates or look up a Câmara numeric code (such as CCJC) or Senado details.sigla (such as CCJ) with brparl_list_reference using topic=committees.',
+      );
+    }
+  }
   if (unknownAlignment && offset > 0)
     notices.push(
       'Câmara is unavailable. Restart at offset 0 with chamber=senado to page Senado results.',

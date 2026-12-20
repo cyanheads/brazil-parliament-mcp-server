@@ -11,7 +11,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 export const searchVotesTool = tool('brparl_search_votes', {
   title: 'Search Brazilian Votes',
   description:
-    'Find votes by date range, bill identifier, parliamentary body (plenary, Câmara body ID, or Senado committee abbreviation such as CCJ), or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
+    'Find votes by date range, bill identifier, parliamentary body (plenary, committees for all Senado committee votes on a bill, Câmara numeric body ID, or Senado committee abbreviation such as CCJ), or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
   annotations: {
     readOnlyHint: true,
     idempotentHint: true,
@@ -38,7 +38,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .string()
       .optional()
       .describe(
-        'Use plenary for either chamber, a positive Câmara body ID, or a Senado committee abbreviation such as CCJ (requires bill or start_date and end_date). Find a committee ID or abbreviation with brparl_list_reference using topic=committees and a query such as CCJC or CCJ.',
+        'Use plenary for either chamber, committees to list all Senado committee votes on a bill (requires bill), a positive Câmara numeric code, or a Senado committee abbreviation (details.sigla such as CCJ; requires bill or start_date and end_date). Find a Câmara numeric code or Senado details.sigla with brparl_list_reference using topic=committees and a query such as CCJC or CCJ.',
       ),
     senator_id: optionalDecimalInput.describe(
       'Positive Senado member ID from brparl_search_members. Matches published participation.',
@@ -85,7 +85,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
     {
       reason: 'filter_unsupported_for_chamber',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'No selected chamber supports all requested filters. Numeric body and camara: bill selectors require Câmara, and senator_id and Senado committee abbreviations require Senado.',
+      when: 'No selected chamber supports all requested filters. Numeric body and camara: bill selectors require Câmara, and senator_id, body=committees, and Senado committee abbreviations require Senado.',
       recovery:
         'Use Câmara with a numeric body or Senado with senator_id, and remove the incompatible filter.',
       thrownBy: 'service',
@@ -93,15 +93,15 @@ export const searchVotesTool = tool('brparl_search_votes', {
     {
       reason: 'body_format',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'The body is neither plenary, a positive decimal Câmara body ID, nor a Senado committee abbreviation.',
+      when: 'The body is not plenary, committees (for Senado bill searches), a positive decimal Câmara numeric code, or a valid Senado committee abbreviation.',
       recovery:
-        'Use plenary, a Câmara committee ID (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado committee abbreviation such as CCJ.',
+        'Use plenary, committees (for Senado bill searches), a Câmara numeric code (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado details.sigla (such as CCJ) with chamber=senado.',
       thrownBy: 'service',
     },
     {
       reason: 'scope_required',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'A Senado committee vote search omits both bill and a date range.',
+      when: 'A Senado committee vote search omits its required scope (bill for body=committees, or bill or a date range for a specific committee abbreviation).',
       recovery:
         'Provide bill (such as PLP 68/2024) or both start_date and end_date (at most one calendar year) alongside a Senado committee abbreviation.',
       thrownBy: 'service',

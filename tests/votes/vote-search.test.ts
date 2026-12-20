@@ -1,7 +1,9 @@
 /** @fileoverview Vote search contracts through official HTTP fetch fixtures. */
-import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { createMockContext, runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { expect, it } from 'vitest';
 import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
+import { searchVotes } from '@/services/votes/search-votes.js';
 import {
   camara,
   route,
@@ -11,6 +13,13 @@ import {
   wireText,
 } from '../members/contract-fixtures.js';
 import capturedCamaraDay from './fixtures/camara-votacoes-2025-10-23-24.json' with { type: 'json' };
+import capturedColegiados from './fixtures/senado-colegiados.json' with { type: 'json' };
+import capturedCpiPandemia from './fixtures/senado-votacao-comissao-cpipandemia-2021.json' with {
+  type: 'json',
+};
+import capturedPlc38CommitteeVotes from './fixtures/senado-votacao-comissao-plc-38-2017.json' with {
+  type: 'json',
+};
 import capturedCommitteeVotes from './fixtures/senado-votacao-comissao-plp-68-2024.json' with {
   type: 'json',
 };
@@ -252,22 +261,26 @@ it('caps an empty bill result and gives the bill-history recovery on both surfac
 });
 
 it('points an empty dated search at the committee lookup on both surfaces', async () => {
-  upstream(route(c, { dados: [] }, { total: 0 }));
+  const notice =
+    'Widen the dates or look up a Câmara numeric code (such as CCJC) or Senado details.sigla (such as CCJ) with brparl_list_reference using topic=committees.';
+  upstream(route(c, { dados: [] }, { total: 0 }), route(s, []));
   success(
     await runToolContract(searchVotesTool, {
       chamber: 'camara',
       start_date: '2042-01-01',
       end_date: '2042-01-02',
     }),
-    {
-      items: [],
-      total: 0,
-      notice:
-        'Widen the dates or find a body ID with brparl_list_reference using topic=committees and a query such as CCJC.',
-    },
-    [
-      'Widen the dates or find a body ID with brparl_list_reference using topic=committees and a query such as CCJC.',
-    ],
+    { items: [], total: 0, notice },
+    [notice],
+  );
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      start_date: '2042-01-01',
+      end_date: '2042-01-02',
+    }),
+    { items: [], total: 0, notice },
+    [notice],
   );
 });
 
@@ -396,26 +409,30 @@ it('advertises how to page a vote roll from the search result', () => {
   expect(searchVotesTool.description).not.toContain('full published roll');
 });
 
-it.each([{ chamber: 'senado' }, { senator_id: '5012' }] as const)(
-  'publishes selector-specific recovery before any fetch for %j',
-  async (input) => {
-    const http = upstream();
-    const hint = 'Use Câmara scope and omit senator_id when passing a camara: bill selector.';
-    const result = await runToolContract(searchVotesTool, { ...input, bill: 'camara:2487262' });
-    expect(result).toMatchObject({
-      isError: true,
-      structuredContent: {
-        error: {
-          code: -32007,
-          message: 'Use Câmara scope without senator_id for a camara: bill selector.',
-          data: { reason: 'filter_unsupported_for_chamber', recovery: { hint } },
-        },
+it.each([
+  { chamber: 'senado' },
+  { senator_id: '5012' },
+  { body: 'CCJ' },
+  { body: 'committees' },
+] as const)('publishes selector-specific recovery before any fetch for %j', async (input) => {
+  const http = upstream();
+  const hint =
+    'Use Câmara scope and omit senator_id and Senado committee body filters when passing a camara: bill selector.';
+  const result = await runToolContract(searchVotesTool, { ...input, bill: 'camara:2487262' });
+  expect(result).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: -32007,
+        message:
+          'Use Câmara scope without senator_id or Senado committee body filters for a camara: bill selector.',
+        data: { reason: 'filter_unsupported_for_chamber', recovery: { hint } },
       },
-    });
-    expect(wireText(result)).toContain(hint);
-    expect(http.calls).toHaveLength(0);
-  },
-);
+    },
+  });
+  expect(wireText(result)).toContain(hint);
+  expect(http.calls).toHaveLength(0);
+});
 
 it('rejects a malformed senator ID in the schema', async () => {
   const http = upstream();
@@ -586,7 +603,14 @@ it('filters captured Senado committee votes by bill, committee abbreviation, and
     },
   };
   const materiaUrl = `${senado}/votacaoComissao/materia/PLP/68/2024`;
-  const http = upstream(route(materiaUrl, payload, { query: { comissao: 'CCJ' } }));
+  const http = upstream({
+    method: 'GET',
+    match: (request) => {
+      const actual = new URL(request.url);
+      return actual.origin + actual.pathname === materiaUrl && !actual.searchParams.has('comissao');
+    },
+    respond: Response.json(payload, { headers: { 'cache-control': 'no-store' } }),
+  });
 
   const result = await runToolContract(searchVotesTool, {
     bill: 'PLP 68/2024',
@@ -681,14 +705,18 @@ it('queries date-scoped Senado committee votes via /votacaoComissao/comissao/{si
   expect(http.calls).toHaveLength(1);
 });
 
+const colegiadosUrl = `${senado}/comissao/lista/colegiados`;
+const emptyCommitteeEnvelope = {
+  VotacoesComissao: {
+    Metadados: { VersaoServico: '1', DataVersaoServico: '2019-04-17' },
+  },
+};
+
 it('treats Senado committee envelope without Votacoes key as an empty result', async () => {
   const comissaoUrl = `${senado}/votacaoComissao/comissao/CCJ`;
-  upstream(
-    route(comissaoUrl, {
-      VotacoesComissao: {
-        Metadados: { VersaoServico: '1', DataVersaoServico: '2019-04-17' },
-      },
-    }),
+  const http = upstream(
+    route(comissaoUrl, emptyCommitteeEnvelope),
+    route(colegiadosUrl, capturedColegiados),
   );
   success(
     await runToolContract(searchVotesTool, {
@@ -700,6 +728,7 @@ it('treats Senado committee envelope without Votacoes key as an empty result', a
     { total: 0, items: [] },
     ['"total" ` ` 0'],
   );
+  expect(http.calls).toHaveLength(2);
 });
 
 it.each([
@@ -721,7 +750,7 @@ it.each([
   ],
   [
     { chamber: 'camara', body: 'CCJ', start_date: '2024-12-01', end_date: '2024-12-31' },
-    'filter_unsupported_for_chamber',
+    'body_format',
   ],
   [{ bill: 'camara:802', body: 'CCJ' }, 'filter_unsupported_for_chamber'],
 ] as const)(
@@ -737,3 +766,828 @@ it.each([
     expect(http.calls).toHaveLength(0);
   },
 );
+
+it('characterizes extinct Senado committees with votes and exact camara:<id> misses', async () => {
+  const cpiUrl = `${senado}/votacaoComissao/comissao/CPIPANDEMIA`;
+  const http = upstream(
+    route(cpiUrl, capturedCpiPandemia, {
+      query: { dataInicio: '20210601', dataFim: '20210831' },
+    }),
+    route(`${billEndpoint}/802`, {}, { status: 404 }),
+  );
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      body: 'CPIPANDEMIA',
+      start_date: '2021-06-01',
+      end_date: '2021-08-31',
+    }),
+    {
+      total: 3,
+      items: [
+        { id: '10157-32479', date: '2021-08-19', body: { id: '2441', sigla: 'CPIPANDEMIA' } },
+        { id: '10042-32261', date: '2021-06-16', body: { id: '2441', sigla: 'CPIPANDEMIA' } },
+        { id: '10032-32260', date: '2021-06-10', body: { id: '2441', sigla: 'CPIPANDEMIA' } },
+      ],
+    },
+    ['10157-32479', 'CPIPANDEMIA'],
+  );
+  expect(http.calls).toHaveLength(1);
+
+  success(
+    await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      body: 'CPIPANDEMIA',
+      start_date: '2021-06-01',
+      end_date: '2021-08-31',
+      senator_id: '99999',
+    }),
+    { total: 0, items: [] },
+    ['"total" ` ` 0'],
+  );
+  expect(http.calls).toHaveLength(2);
+
+  success(
+    await runToolContract(searchVotesTool, { bill: 'camara:802' }),
+    {
+      total: 0,
+      items: [],
+      notice:
+        'Câmara did not return a proposition for this exact ID. Check the identifier in brparl_search_bills.',
+    },
+    [
+      'Câmara did not return a proposition for this exact ID. Check the identifier in brparl_search_bills.',
+    ],
+  );
+  expect(http.calls).toHaveLength(3);
+  expect(capturedColegiados.ListaColegiados.Colegiados.Colegiado.length).toBeGreaterThan(200);
+  expect(capturedPlc38CommitteeVotes.VotacoesComissao.Votacoes.Votacao).toHaveLength(10);
+});
+
+it.each([
+  { chamber: 'camara', body: 'CCJC', start_date: '2025-10-01', end_date: '2025-10-31' },
+  { chamber: 'camara', body: 'invalid' },
+  { chamber: 'camara', body: 'PLEN', start_date: '2025-10-01', end_date: '2025-10-31' },
+  { chamber: 'senado', body: 'PLEN', start_date: '2025-10-01', end_date: '2025-10-31' },
+  { chamber: 'both', body: 'plen', start_date: '2025-10-01', end_date: '2025-10-31' },
+  { bill: 'camara:802', body: 'PLEN' },
+] as const)('rejects %j upfront with body_format and zero upstream requests', async (input) => {
+  const http = upstream();
+  const result = await runToolContract(searchVotesTool, input);
+  expect(result).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: JsonRpcErrorCode.ValidationError,
+        data: {
+          reason: 'body_format',
+          recovery: {
+            hint: expect.stringMatching(/CCJC.*details\.sigla.*CCJ/s),
+          },
+        },
+      },
+    },
+  });
+  const text = wireText(result);
+  expect(text).toContain('body_format');
+  expect(text).toContain('CCJC');
+  expect(text).toContain('details.sigla');
+  expect(text).toContain('CCJ');
+  if (input.body.toLowerCase() === 'plen') expect(text).toContain('plenary');
+  expect(http.calls).toHaveLength(0);
+});
+
+it.each([
+  {
+    label: '503 service unavailable',
+    colegiados: () => route(colegiadosUrl, {}, { status: 503, retryAfter: '0' }),
+    expectedCode: JsonRpcErrorCode.ServiceUnavailable,
+  },
+  {
+    label: '429 rate limited',
+    colegiados: () => route(colegiadosUrl, {}, { status: 429, retryAfter: '0' }),
+    expectedCode: JsonRpcErrorCode.RateLimited,
+  },
+  {
+    label: 'malformed shape error',
+    colegiados: () => route(colegiadosUrl, { unexpected: true }),
+    expectedCode: JsonRpcErrorCode.ServiceUnavailable,
+  },
+] as const)(
+  'propagates $label from /comissao/lista/colegiados instead of misreporting body_format',
+  async ({ colegiados, expectedCode }) => {
+    upstream(
+      route(`${senado}/votacaoComissao/comissao/CCJC`, emptyCommitteeEnvelope, {
+        query: { dataInicio: '20251001', dataFim: '20251031' },
+      }),
+      colegiados(),
+    );
+    const result = await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      body: 'CCJC',
+      start_date: '2025-10-01',
+      end_date: '2025-10-31',
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: expectedCode } },
+    });
+    expect(wireText(result)).not.toContain('body_format');
+  },
+);
+
+it('propagates caller abort during 0-row committee validation instead of body_format', async () => {
+  const abort = new AbortController();
+  upstream(
+    route(`${senado}/votacaoComissao/comissao/CCJC`, emptyCommitteeEnvelope, {
+      query: { dataInicio: '20251001', dataFim: '20251031' },
+    }),
+    {
+      method: 'GET',
+      match: (request) => {
+        const actual = new URL(request.url);
+        return actual.origin + actual.pathname === colegiadosUrl;
+      },
+      respond: () => {
+        abort.abort(new DOMException('Caller cancelled', 'AbortError'));
+        return Promise.reject(abort.signal.reason);
+      },
+    },
+  );
+  const ctx = createMockContext({ signal: abort.signal });
+  await expect(
+    searchVotes(ctx, {
+      chamber: 'senado',
+      body: 'CCJC',
+      start_date: '2025-10-01',
+      end_date: '2025-10-31',
+      offset: 0,
+    }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+it.each([
+  [{ chamber: 'senado', body: 'committees' }, 'scope_required', 'bill'],
+  [
+    { chamber: 'senado', body: 'committees', start_date: '2024-01-01', end_date: '2024-06-01' },
+    'scope_required',
+    'bill',
+  ],
+  [
+    { chamber: 'senado', body: 'committees', start_date: '2020-01-01', end_date: '2025-01-01' },
+    'scope_required',
+    'bill',
+  ],
+  [
+    { chamber: 'camara', bill: 'PLC 38/2017', body: 'committees' },
+    'filter_unsupported_for_chamber',
+    'chamber=senado',
+  ],
+  [{ bill: 'camara:802', body: 'committees' }, 'filter_unsupported_for_chamber', 'camara:'],
+] as const)(
+  'rejects invalid body=committees scope %j with %s before any fetch',
+  async (input, reason, token) => {
+    const http = upstream();
+    const result = await runToolContract(searchVotesTool, input);
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: JsonRpcErrorCode.ValidationError, data: { reason } } },
+    });
+    expect(wireText(result)).toContain(reason);
+    expect(wireText(result)).toContain(token);
+    expect(http.calls).toHaveLength(0);
+  },
+);
+
+const capturedPl6787Camara = {
+  id: 2122076,
+  uri: 'https://dadosabertos.camara.leg.br/api/v2/proposicoes/2122076',
+  siglaTipo: 'PL',
+  codTipo: 139,
+  numero: 6787,
+  ano: 2016,
+  ementa: 'Altera a Consolidação das Leis do Trabalho (CLT).',
+  dataApresentacao: '2016-12-23T16:38',
+};
+const capturedPlc38SenadoRow = {
+  id: 5252519,
+  codigoMateria: 129049,
+  identificacao: 'PLC 38/2017',
+  ementa: 'Altera a Consolidação das Leis do Trabalho (CLT).',
+  dataApresentacao: '2017-04-28',
+  tramitando: 'Não',
+};
+const capturedPlc38SenadoDetail = {
+  id: 5252519,
+  codigoMateria: 129049,
+  identificacao: 'PLC 38/2017',
+  sigla: 'PLC',
+  numero: '38',
+  ano: 2017,
+  conteudo: { ementa: 'Altera a Consolidação das Leis do Trabalho (CLT).' },
+  documento: { dataApresentacao: '2017-04-28' },
+};
+
+it('emits chamber-specific missing-bill notices across both, single-chamber, mixed, and unavailable cases', async () => {
+  // Both chambers with PL 6787/2016: Câmara returns rows, Senado not_found_under_known_numbers
+  upstream(
+    route(
+      billEndpoint,
+      { dados: [capturedPl6787Camara] },
+      { total: 1, query: { siglaTipo: 'PL', numero: '6787', ano: '2016' } },
+    ),
+    route(`${billEndpoint}/2122076`, { dados: capturedPl6787Camara }),
+    route(`${billEndpoint}/2122076/votacoes`, {
+      dados: [deputyVote('2122076-2', '2017-04-26'), deputyVote('2122076-1', '2017-04-26')],
+    }),
+    route(`${senado}/processo`, [], { query: { sigla: 'PL', numero: '6787', ano: '2016' } }),
+  );
+  const bothWithCamaraHits = await runToolContract(searchVotesTool, { bill: 'PL 6787/2016' });
+  const bothHitText = success(
+    bothWithCamaraHits,
+    {
+      total: 2,
+      items: [{ id: '2122076-2' }, { id: '2122076-1' }],
+      coverage: [
+        { chamber: 'camara', status: 'ok', total: 2 },
+        { chamber: 'senado', status: 'ok', total: 0 },
+      ],
+      notice: expect.stringMatching(/Senado.*PL 6787\/2016.*brparl_search_bills/),
+    },
+    ['Senado', 'PL 6787/2016', 'brparl_search_bills'],
+  );
+  expect(bothHitText).not.toContain('Symbolic approvals');
+
+  // Senado plenary with PL 6787/2016: Senado missing-bill notice, no symbolic-approval notice
+  upstream(
+    route(`${senado}/processo`, [], { query: { sigla: 'PL', numero: '6787', ano: '2016' } }),
+  );
+  const senadoMiss = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PL 6787/2016',
+  });
+  const senadoMissText = success(
+    senadoMiss,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringMatching(/Senado.*PL 6787\/2016.*brparl_search_bills/),
+    },
+    ['Senado', 'PL 6787/2016', 'brparl_search_bills'],
+  );
+  expect(senadoMissText).not.toContain('Symbolic approvals');
+
+  // Câmara with PLC 38/2017: Câmara missing-bill notice, no symbolic-approval notice
+  upstream(
+    route(
+      billEndpoint,
+      { dados: [] },
+      { total: 0, query: { siglaTipo: 'PLC', numero: '38', ano: '2017' } },
+    ),
+  );
+  const camaraMiss = await runToolContract(searchVotesTool, {
+    chamber: 'camara',
+    bill: 'PLC 38/2017',
+  });
+  const camaraMissText = success(
+    camaraMiss,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringMatching(/Câmara.*PLC 38\/2017.*brparl_search_bills/),
+    },
+    ['Câmara', 'PLC 38/2017', 'brparl_search_bills'],
+  );
+  expect(camaraMissText).not.toContain('Symbolic approvals');
+
+  // Mixed both: Câmara resolves with 0 roll calls, Senado not_found_under_known_numbers -> distinguishes both
+  upstream(
+    route(
+      billEndpoint,
+      { dados: [capturedPl6787Camara] },
+      { total: 1, query: { siglaTipo: 'PL', numero: '6787', ano: '2016' } },
+    ),
+    route(`${billEndpoint}/2122076`, { dados: capturedPl6787Camara }),
+    route(`${billEndpoint}/2122076/votacoes`, { dados: [] }),
+    route(`${senado}/processo`, [], { query: { sigla: 'PL', numero: '6787', ano: '2016' } }),
+  );
+  const mixedResolvedEmpty = await runToolContract(searchVotesTool, { bill: 'PL 6787/2016' });
+  success(
+    mixedResolvedEmpty,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringMatching(
+        /Senado.*PL 6787\/2016.*brparl_search_bills.*Câmara.*brparl_get_bill/,
+      ),
+    },
+    ['Senado', 'PL 6787/2016', 'brparl_search_bills', 'Câmara', 'brparl_get_bill'],
+  );
+
+  // Both not found -> names both chambers, omits symbolic-approval notice
+  upstream(
+    route(
+      billEndpoint,
+      { dados: [] },
+      { total: 0, query: { siglaTipo: 'PL', numero: '999999', ano: '2042' } },
+    ),
+    route(`${senado}/processo`, [], { query: { sigla: 'PL', numero: '999999', ano: '2042' } }),
+  );
+  const bothMiss = await runToolContract(searchVotesTool, { bill: 'PL 999999/2042' });
+  const bothMissText = success(
+    bothMiss,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringMatching(/Câmara and Senado.*PL 999999\/2042.*brparl_search_bills/),
+    },
+    ['Câmara and Senado', 'PL 999999/2042', 'brparl_search_bills'],
+  );
+  expect(bothMissText).not.toContain('Symbolic approvals');
+
+  // Câmara unavailable (503) + Senado not_found -> total: null, both notices present
+  upstream(
+    route(billEndpoint, {}, { status: 503, retryAfter: '0' }),
+    route(`${senado}/processo`, [], { query: { sigla: 'PL', numero: '6787', ano: '2016' } }),
+  );
+  const partialUnavailable = await runToolContract(searchVotesTool, { bill: 'PL 6787/2016' });
+  success(
+    partialUnavailable,
+    {
+      total: null,
+      notice: expect.stringMatching(/Senado.*PL 6787\/2016.*Câmara is temporarily unavailable/),
+    },
+    ['Senado', 'PL 6787/2016', 'Câmara is temporarily unavailable'],
+  );
+});
+
+it('runs lazy 0-raw-row resolveBill on Senado committee searches after committee validation and skips it when raw rows exist', async () => {
+  const pl6787CommitteeUrl = `${senado}/votacaoComissao/materia/PL/6787/2016`;
+  const plc38CommitteeUrl = `${senado}/votacaoComissao/materia/PLC/38/2017`;
+  const plp68CommitteeUrl = `${senado}/votacaoComissao/materia/PLP/68/2024`;
+  const processoUrl = `${senado}/processo`;
+
+  // 1. body=committees with 0 raw rows -> 2 requests (/votacaoComissao + /processo), 0 /colegiados
+  const httpCommittees = upstream(
+    route(pl6787CommitteeUrl, emptyCommitteeEnvelope),
+    route(processoUrl, [], { query: { sigla: 'PL', numero: '6787', ano: '2016' } }),
+  );
+  const committeesMiss = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PL 6787/2016',
+    body: 'committees',
+  });
+  const committeesMissText = success(
+    committeesMiss,
+    {
+      total: 0,
+      items: [],
+      sources: [processoUrl, pl6787CommitteeUrl],
+      notice: expect.stringMatching(/Senado.*PL 6787\/2016.*brparl_search_bills/),
+    },
+    ['Senado', 'PL 6787/2016', 'brparl_search_bills', processoUrl],
+  );
+  expect(committeesMissText).not.toContain('Symbolic approvals');
+  expect(httpCommittees.calls).toHaveLength(2);
+
+  // 2. body=CCJ with 0 raw rows -> 3 requests (/votacaoComissao + /colegiados + /processo)
+  const httpCcj = upstream(
+    route(pl6787CommitteeUrl, emptyCommitteeEnvelope),
+    route(colegiadosUrl, capturedColegiados),
+    route(processoUrl, [], { query: { sigla: 'PL', numero: '6787', ano: '2016' } }),
+  );
+  const ccjMiss = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PL 6787/2016',
+    body: 'CCJ',
+  });
+  const ccjMissText = success(
+    ccjMiss,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringMatching(/Senado.*PL 6787\/2016.*brparl_search_bills/),
+    },
+    ['Senado', 'PL 6787/2016', 'brparl_search_bills'],
+  );
+  expect(ccjMissText).not.toContain('Symbolic approvals');
+  expect(httpCcj.calls).toHaveLength(3);
+
+  // 3. Invalid body=CCJC with 0 raw rows: committee validation throws body_format before bill lookup (0 /processo calls)
+  const httpInvalid = upstream(
+    route(pl6787CommitteeUrl, emptyCommitteeEnvelope),
+    route(colegiadosUrl, capturedColegiados),
+  );
+  const ccjcErr = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PL 6787/2016',
+    body: 'CCJC',
+  });
+  expect(ccjcErr).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: { code: JsonRpcErrorCode.ValidationError, data: { reason: 'body_format' } },
+    },
+  });
+  expect(httpInvalid.calls).toHaveLength(2);
+
+  // 4. 0 raw rows where Senado resolves the bill -> keeps symbolic-approval notice
+  const httpResolved = upstream(
+    route(plc38CommitteeUrl, emptyCommitteeEnvelope),
+    route(processoUrl, [capturedPlc38SenadoRow], {
+      query: { sigla: 'PLC', numero: '38', ano: '2017' },
+    }),
+    route(`${processoUrl}/5252519`, capturedPlc38SenadoDetail),
+  );
+  const resolvedEmpty = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'committees',
+  });
+  const resolvedEmptyText = success(
+    resolvedEmpty,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringContaining('Symbolic approvals can leave no roll call'),
+    },
+    ['Symbolic approvals can leave no roll call', 'brparl_get_bill'],
+  );
+  expect(resolvedEmptyText).not.toContain('brparl_search_bills');
+  expect(httpResolved.calls).toHaveLength(3);
+
+  // 5. Raw rows exist (PLP 68/2024 has 5 CCJ rows) but filtered to 0 by body=CAE -> 0 /processo calls!
+  const httpFiltered = upstream(
+    route(plp68CommitteeUrl, capturedCommitteeVotes),
+    route(colegiadosUrl, capturedColegiados),
+  );
+  const filteredEmpty = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLP 68/2024',
+    body: 'CAE',
+  });
+  success(
+    filteredEmpty,
+    {
+      total: 0,
+      items: [],
+      notice: expect.stringContaining('Symbolic approvals can leave no roll call'),
+    },
+    ['Symbolic approvals can leave no roll call'],
+  );
+  expect(httpFiltered.calls).toHaveLength(2);
+
+  // 6. Transient failure in lazy resolveBill -> keeps empty 200 result without error or false not-found notice
+  const httpTransient = upstream(
+    route(pl6787CommitteeUrl, emptyCommitteeEnvelope),
+    route(processoUrl, {}, { status: 503, retryAfter: '0' }),
+  );
+  const transientEmpty = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PL 6787/2016',
+    body: 'committees',
+  });
+  const transientText = success(transientEmpty, { total: 0, items: [] }, ['"total" ` ` 0']);
+  expect(transientEmpty.structuredContent).not.toHaveProperty('notice');
+  expect(transientText).not.toContain('has no bill record');
+  expect(httpTransient.calls.length).toBeGreaterThanOrEqual(2);
+});
+
+it('validates 0-row Senado committee abbreviations against cached colegiados while keeping active mixed-case committees', async () => {
+  const cacheable = { headers: { 'cache-control': 'max-age=300' } };
+  const http = upstream(
+    route(`${senado}/votacaoComissao/comissao/CCJC`, emptyCommitteeEnvelope, {
+      query: { dataInicio: '20251001', dataFim: '20251031' },
+    }),
+    route(`${senado}/votacaoComissao/comissao/INVALID`, emptyCommitteeEnvelope, {
+      query: { dataInicio: '20251001', dataFim: '20251031' },
+    }),
+    route(`${senado}/votacaoComissao/comissao/CESP`, emptyCommitteeEnvelope, {
+      query: { dataInicio: '20251001', dataFim: '20251031' },
+    }),
+    route(`${senado}/votacaoComissao/materia/PLP/68/2024`, capturedCommitteeVotes),
+    {
+      ...route(colegiadosUrl, capturedColegiados),
+      respond: Response.json(capturedColegiados, cacheable),
+    },
+  );
+
+  // Cold cache: 1 /votacaoComissao + 1 /colegiados -> body_format
+  const ccjc = await runToolContract(searchVotesTool, {
+    chamber: 'both',
+    body: 'CCJC',
+    start_date: '2025-10-01',
+    end_date: '2025-10-31',
+  });
+  expect(ccjc).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: { code: JsonRpcErrorCode.ValidationError, data: { reason: 'body_format' } },
+    },
+  });
+  expect(wireText(ccjc)).toContain('CCJC');
+  expect(wireText(ccjc)).toContain('details.sigla');
+  expect(http.calls).toHaveLength(2);
+
+  // Warm cache: 1 /votacaoComissao + 0 /colegiados -> body_format
+  const invalid = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    body: 'invalid',
+    start_date: '2025-10-01',
+    end_date: '2025-10-31',
+  });
+  expect(invalid).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: { code: JsonRpcErrorCode.ValidationError, data: { reason: 'body_format' } },
+    },
+  });
+  expect(http.calls).toHaveLength(3);
+
+  // Active mixed-case Senado committee (CEsp) with 0 rows keeps total: 0 (warm cache: +1 call)
+  const cesp = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    body: 'cesp',
+    start_date: '2025-10-01',
+    end_date: '2025-10-31',
+  });
+  success(
+    cesp,
+    {
+      total: 0,
+      items: [],
+      coverage: [{ chamber: 'senado', status: 'ok', total: 0, applied_scope: { body: 'CESP' } }],
+      notice:
+        'Widen the dates or look up a Câmara numeric code (such as CCJC) or Senado details.sigla (such as CCJ) with brparl_list_reference using topic=committees.',
+    },
+    ['"body" ` ` "CESP"', 'details.sigla'],
+  );
+  expect(http.calls).toHaveLength(4);
+
+  // Bill-scoped query with raw rows for CCJ but invalid body CCJC -> body_format (warm cache: +1 call)
+  const billCcjc = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLP 68/2024',
+    body: 'CCJC',
+  });
+  expect(billCcjc).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: { code: JsonRpcErrorCode.ValidationError, data: { reason: 'body_format' } },
+    },
+  });
+  expect(http.calls).toHaveLength(5);
+});
+
+it('lists all Senado committee votes on a bill with body=committees, sorts newest first, filters, pages, and shares projection cache', async () => {
+  const plcUrl = `${senado}/votacaoComissao/materia/PLC/38/2017`;
+  const cacheable = { headers: { 'cache-control': 'max-age=300' } };
+  const http = upstream({
+    method: 'GET',
+    match: (request) => {
+      const actual = new URL(request.url);
+      return actual.origin + actual.pathname === plcUrl && !actual.searchParams.has('comissao');
+    },
+    respond: Response.json(capturedPlc38CommitteeVotes, cacheable),
+  });
+
+  // Mixed-case "Committees" + chamber="both" (Câmara unsupported_filter), 1 upstream call, no colegiados
+  const all = await runToolContract(searchVotesTool, {
+    chamber: 'both',
+    bill: 'PLC 38/2017',
+    body: 'Committees',
+    limit: 10,
+  });
+  const expectedIds = [
+    '6272-16367',
+    '6272-16365',
+    '6272-16364',
+    '6272-16360',
+    '6239-15907',
+    '6142-15765',
+    '6142-15764',
+    '6142-15763',
+    '6142-15762',
+    '6142-15585',
+  ];
+  success(
+    all,
+    {
+      total: 10,
+      next_offset: null,
+      coverage: [
+        { chamber: 'camara', status: 'unsupported_filter', total: null },
+        {
+          chamber: 'senado',
+          status: 'ok',
+          total: 10,
+          applied_scope: { body: 'committees', bill: 'PLC 38/2017' },
+        },
+      ],
+      sources: [plcUrl],
+    },
+    ['"body" ` ` "committees"', 'CCJ', 'CAS', 'CAE', '6272-16367', '6239-15907', '6142-15585'],
+  );
+  const allItems = (all.structuredContent as { items: { id: string; body?: { sigla?: string } }[] })
+    .items;
+  expect(allItems.map((item) => item.id)).toEqual(expectedIds);
+  expect(allItems.map((item) => item.body?.sigla)).toEqual([
+    'CCJ',
+    'CCJ',
+    'CCJ',
+    'CCJ',
+    'CAS',
+    'CAE',
+    'CAE',
+    'CAE',
+    'CAE',
+    'CAE',
+  ]);
+  expect(http.calls).toHaveLength(1);
+
+  // Pagination boundaries: first page, mid page, last item, past end + limit cap
+  const page1 = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'committees',
+    limit: 3,
+    offset: 0,
+  });
+  success(
+    page1,
+    {
+      total: 10,
+      next_offset: 3,
+      items: [{ id: '6272-16367' }, { id: '6272-16365' }, { id: '6272-16364' }],
+    },
+    ['"next_offset" ` ` 3'],
+  );
+  const page2 = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'committees',
+    limit: 3,
+    offset: 3,
+  });
+  success(
+    page2,
+    {
+      total: 10,
+      next_offset: 6,
+      items: [{ id: '6272-16360' }, { id: '6239-15907' }, { id: '6142-15765' }],
+    },
+    ['6239-15907'],
+  );
+  const pastEnd = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'committees',
+    offset: 20,
+    limit: 101,
+  });
+  success(
+    pastEnd,
+    {
+      items: [],
+      total: 10,
+      limit: 100,
+      next_offset: null,
+      notice: expect.stringContaining('capped at 100'),
+    },
+    ['capped at 100', '[]'],
+  );
+
+  // Senator filter on merged list (Valdir Raupp 3372: 4 CCJ + 5 CAE, absent from CAS)
+  const bySenator = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'committees',
+    senator_id: '3372',
+  });
+  success(bySenator, { total: 9 }, ['"total" ` ` 9']);
+  expect(wireText(bySenator)).not.toContain('6239-15907');
+
+  // Single-sigla queries on the same bill reuse the cached projection (0 new requests)
+  const ccjOnly = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'CCJ',
+  });
+  success(ccjOnly, { total: 4 }, ['"total" ` ` 4', '6272-16367']);
+  const caeOnly = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'CAE',
+  });
+  success(caeOnly, { total: 5 }, ['"total" ` ` 5', '6142-15765']);
+  const casOnly = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'CAS',
+  });
+  success(casOnly, { total: 1, items: [{ id: '6239-15907', body: { sigla: 'CAS' } }] }, [
+    '6239-15907',
+  ]);
+  expect(http.calls).toHaveLength(1);
+
+  // Date window on body=committees
+  const datedHttp = upstream({
+    method: 'GET',
+    match: (request) => {
+      const actual = new URL(request.url);
+      return (
+        actual.origin + actual.pathname === plcUrl &&
+        actual.searchParams.get('dataInicio') === '20170615' &&
+        actual.searchParams.get('dataFim') === '20170625' &&
+        !actual.searchParams.has('comissao')
+      );
+    },
+    respond: Response.json(capturedPlc38CommitteeVotes, {
+      headers: { 'cache-control': 'no-store' },
+    }),
+  });
+  const dated = await runToolContract(searchVotesTool, {
+    chamber: 'senado',
+    bill: 'PLC 38/2017',
+    body: 'committees',
+    start_date: '2017-06-15',
+    end_date: '2017-06-25',
+  });
+  success(dated, { total: 1, items: [{ id: '6239-15907', body: { sigla: 'CAS' } }] }, [
+    '6239-15907',
+    'CAS',
+  ]);
+  expect(datedHttp.calls).toHaveLength(1);
+});
+
+it('keeps empty Senado committee search successful when follow-up resolveBill returns 404 JSON, 400 JSON, or ambiguous_bill', async () => {
+  const emptyPlUrl = `${senado}/votacaoComissao/materia/PL/9999/2025`;
+  const processoUrl = `${senado}/processo`;
+  const scenarios: Array<{ label: string; respond: () => Response }> = [
+    {
+      label: '404 JSON',
+      respond: () =>
+        Response.json(
+          { error: 'not found' },
+          { status: 404, headers: { 'cache-control': 'no-store' } },
+        ),
+    },
+    {
+      label: '400 JSON',
+      respond: () =>
+        Response.json(
+          { error: 'invalid type' },
+          { status: 400, headers: { 'cache-control': 'no-store' } },
+        ),
+    },
+    {
+      label: 'ambiguous_bill',
+      respond: () =>
+        Response.json(
+          [
+            {
+              id: 9001,
+              identificacao: 'PL 9999/2025',
+              ementa: 'First candidate',
+              tramitando: 'Sim',
+            },
+            {
+              id: 9002,
+              identificacao: 'PL 9999/2025',
+              ementa: 'Second candidate',
+              tramitando: 'Sim',
+            },
+          ],
+          { headers: { 'cache-control': 'no-store' } },
+        ),
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const http = upstream(
+      {
+        method: 'GET',
+        match: (request) =>
+          new URL(request.url).origin + new URL(request.url).pathname === emptyPlUrl,
+        respond: Response.json(emptyCommitteeEnvelope, {
+          headers: { 'cache-control': 'no-store' },
+        }),
+      },
+      {
+        method: 'GET',
+        match: (request) =>
+          new URL(request.url).origin + new URL(request.url).pathname === processoUrl,
+        respond: scenario.respond,
+      },
+    );
+    const result = await runToolContract(searchVotesTool, {
+      chamber: 'senado',
+      bill: 'PL 9999/2025',
+      body: 'committees',
+    });
+    expect(result.isError, scenario.label).not.toBe(true);
+    success(result, { items: [], total: 0, next_offset: null }, ['"total" ` ` 0']);
+    expect(wireText(result), scenario.label).not.toContain('no bill record under');
+    expect(http.calls, scenario.label).toHaveLength(2);
+  }
+});

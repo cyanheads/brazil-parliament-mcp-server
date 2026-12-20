@@ -1,0 +1,309 @@
+{
+  "VotacoesComissao": {
+    "noNamespaceSchemaLocation": "https://legis.senado.leg.br/dadosabertos/dados/VotacoesComissaov1.xsd",
+    "Metadados": {
+      "Versao": "20/12/2026 15:28:32",
+      "VersaoServico": "1",
+      "DataVersaoServico": "2019-04-17"
+    },
+    "Votacoes": {
+      "Votacao": [
+        {
+          "CodigoVotacao": "32479",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "10157",
+          "DataHoraInicioReuniao": "2021-08-19T10:52:00",
+          "NumeroReuniaoColegiado": "46",
+          "TipoReuniao": "Reunião",
+          "CodigoColegiado": "2441",
+          "SiglaColegiado": "CPIPANDEMIA",
+          "NomeColegiado": "CPI da Pandemia",
+          "CodigoParlamentarPresidente": "5525",
+          "NomeParlamentarPresidente": "Omar Aziz",
+          "DescricaoVotacao": "Requerimento",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "70",
+                "NomeParlamentar": "Renan Calheiros",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1186",
+                "NomeParlamentar": "Luis Carlos Heinze",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3396",
+                "NomeParlamentar": "Tasso Jereissati",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4994",
+                "NomeParlamentar": "Eduardo Braga",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5422",
+                "NomeParlamentar": "Marcos Rogério",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5540",
+                "NomeParlamentar": "Fernando Bezerra Coelho",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5976",
+                "NomeParlamentar": "Eduardo Girão",
+                "SiglaPartidoParlamentar": "PODE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "4",
+          "TotalVotosNao": "6",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "32260",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "10032",
+          "DataHoraInicioReuniao": "2021-06-10T10:11:00",
+          "NumeroReuniaoColegiado": "18",
+          "TipoReuniao": "Reunião",
+          "CodigoColegiado": "2441",
+          "SiglaColegiado": "CPIPANDEMIA",
+          "NomeColegiado": "CPI da Pandemia",
+          "CodigoParlamentarPresidente": "5525",
+          "NomeParlamentarPresidente": "Omar Aziz",
+          "DescricaoVotacao": "Recurso à Questão de Ordem apresentada pelo Sen. Marcos Rogério",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "70",
+                "NomeParlamentar": "Renan Calheiros",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "1186",
+                "NomeParlamentar": "Luis Carlos Heinze",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3396",
+                "NomeParlamentar": "Tasso Jereissati",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "4994",
+                "NomeParlamentar": "Eduardo Braga",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5350",
+                "NomeParlamentar": "Jorginho Mello",
+                "SiglaPartidoParlamentar": "PL",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5422",
+                "NomeParlamentar": "Marcos Rogério",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5976",
+                "NomeParlamentar": "Eduardo Girão",
+                "SiglaPartidoParlamentar": "PODE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "6",
+          "TotalVotosNao": "3",
+          "TotalVotosAbstencao": "0"
+        },
+        {
+          "CodigoVotacao": "32261",
+          "SiglaCasaColegiado": "SF",
+          "CodigoReuniao": "10042",
+          "DataHoraInicioReuniao": "2021-06-16T09:41:00",
+          "NumeroReuniaoColegiado": "21",
+          "TipoReuniao": "Reunião",
+          "CodigoColegiado": "2441",
+          "SiglaColegiado": "CPIPANDEMIA",
+          "NomeColegiado": "CPI da Pandemia",
+          "CodigoParlamentarPresidente": "5525",
+          "NomeParlamentarPresidente": "Omar Aziz",
+          "DescricaoVotacao": "Requerimentos n. 102, 633 e 682",
+          "Votos": {
+            "Voto": [
+              {
+                "CodigoParlamentar": "35",
+                "NomeParlamentar": "Jader Barbalho",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "70",
+                "NomeParlamentar": "Renan Calheiros",
+                "SiglaPartidoParlamentar": "MDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "739",
+                "NomeParlamentar": "Ciro Nogueira",
+                "SiglaPartidoParlamentar": "PP",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "3396",
+                "NomeParlamentar": "Tasso Jereissati",
+                "SiglaPartidoParlamentar": "PSDB",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5008",
+                "NomeParlamentar": "Humberto Costa",
+                "SiglaPartidoParlamentar": "PT",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5012",
+                "NomeParlamentar": "Randolfe Rodrigues",
+                "SiglaPartidoParlamentar": "REDE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5350",
+                "NomeParlamentar": "Jorginho Mello",
+                "SiglaPartidoParlamentar": "PL",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5422",
+                "NomeParlamentar": "Marcos Rogério",
+                "SiglaPartidoParlamentar": "DEM",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5523",
+                "NomeParlamentar": "Otto Alencar",
+                "SiglaPartidoParlamentar": "PSD",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "N",
+                "VotoPresidente": "false"
+              },
+              {
+                "CodigoParlamentar": "5976",
+                "NomeParlamentar": "Eduardo Girão",
+                "SiglaPartidoParlamentar": "PODE",
+                "SiglaCasaParlamentar": "SF",
+                "QualidadeVoto": "S",
+                "VotoPresidente": "false"
+              }
+            ]
+          },
+          "TotalVotosSim": "4",
+          "TotalVotosNao": "6",
+          "TotalVotosAbstencao": "0"
+        }
+      ]
+    }
+  }
+}
