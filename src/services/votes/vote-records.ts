@@ -335,22 +335,6 @@ export interface SenateCommitteeVote {
   vote: string;
 }
 
-const committeeShortCodes: Readonly<Record<string, VotePosition>> = {
-  S: 'yes',
-  N: 'no',
-  A: 'abstain',
-};
-
-function committeeMemberPosition(code: string) {
-  const normalized = fold(code.trim());
-  const position = committeeShortCodes[normalized] ?? classifyVotePosition('senado', code);
-  return {
-    position_code: code,
-    position: position ?? ('other' as const),
-    known: position !== undefined,
-  };
-}
-
 function senateCommitteeVote(
   raw: z.infer<typeof senateCommitteeVoteWire>,
   tallySource: string,
@@ -373,7 +357,7 @@ function senateCommitteeVote(
     if (code === undefined || !code.trim()) return [];
     if (!id || !name)
       throw upstreamShapeError('Senado /votacaoComissao returned an incomplete member identity.');
-    const { known, ...classified } = committeeMemberPosition(code);
+    const { known, ...classified } = memberPosition('senado', code, false);
     return [
       {
         row: {

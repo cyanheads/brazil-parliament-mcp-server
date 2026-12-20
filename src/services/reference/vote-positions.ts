@@ -24,6 +24,9 @@ export const voteGlossary = {
   camara: [...common, { code: 'Artigo 17', position: 'presiding' }],
   senado: [
     ...common,
+    { code: 'S', position: 'yes' },
+    { code: 'N', position: 'no' },
+    { code: 'A', position: 'abstain' },
     { code: 'Presidente', position: 'presiding' },
     ...['NCom', 'AP', 'LS', 'LP', 'LAP', 'LA', 'LG', 'LC'].map((code) => ({
       code,

@@ -690,3 +690,89 @@ it('filters bundled vocabularies without an upstream lookup', async () => {
   expect(codes(result)).toEqual(['Obstrução']);
   expect(http.calls).toHaveLength(0);
 });
+
+it('advertises both Senado vote identifier formats and S/N/A committee vote codes without upstream calls', async () => {
+  const http = upstream();
+  const chambers = await runToolContract(listReferenceTool, {
+    topic: 'chambers',
+    chamber: 'senado',
+  });
+  success(
+    chambers,
+    {
+      total: 1,
+      items: [
+        {
+          chamber: 'senado',
+          code: 'senado',
+          details: {
+            vote_identifier: expect.stringMatching(/session\/session-vote.*meeting-vote/),
+          },
+        },
+      ],
+    },
+    ['session/session-vote', 'meeting-vote'],
+  );
+
+  const senadoCodes = await runToolContract(listReferenceTool, {
+    topic: 'vote_codes',
+    chamber: 'senado',
+  });
+  success(
+    senadoCodes,
+    {
+      total: 23,
+      next_offset: null,
+      items: expect.arrayContaining([
+        {
+          chamber: 'senado',
+          code: 'S',
+          label: 'S',
+          details: { raw_code: 'S', position: 'yes' },
+        },
+        {
+          chamber: 'senado',
+          code: 'N',
+          label: 'N',
+          details: { raw_code: 'N', position: 'no' },
+        },
+        {
+          chamber: 'senado',
+          code: 'A',
+          label: 'A',
+          details: { raw_code: 'A', position: 'abstain' },
+        },
+      ]),
+    },
+    ['"total" ` ` 23', '"S"', '"N"', '"A"'],
+  );
+
+  const camaraCodes = await runToolContract(listReferenceTool, {
+    topic: 'vote_codes',
+    chamber: 'camara',
+  });
+  success(camaraCodes, { total: 5, next_offset: null }, ['"total" ` ` 5']);
+
+  const bothFirst = await runToolContract(listReferenceTool, { topic: 'vote_codes' });
+  success(bothFirst, { total: 28, next_offset: 25 }, ['"total" ` ` 28', '"next_offset" ` ` 25']);
+  const bothTail = await runToolContract(listReferenceTool, { topic: 'vote_codes', offset: 25 });
+  success(bothTail, { total: 28, next_offset: null }, ['"next_offset" ` ` null']);
+  expect((bothTail.structuredContent as { items: unknown[] }).items).toHaveLength(3);
+  const bothPast = await runToolContract(listReferenceTool, {
+    topic: 'vote_codes',
+    offset: 30,
+    limit: 101,
+  });
+  success(
+    bothPast,
+    {
+      items: [],
+      total: 28,
+      limit: 100,
+      next_offset: null,
+      notice: expect.stringContaining('capped at 100'),
+    },
+    ['capped at 100', '[]'],
+  );
+  expect(http.calls).toHaveLength(0);
+});

@@ -250,7 +250,7 @@ const chamberFacts: Record<Chamber, Row> = {
       identifying_house: 'SF',
       bill_identifier: 'SIGLA number/year',
       member_identifier: 'Parliamentary code including historic codes',
-      vote_identifier: 'session/session-vote',
+      vote_identifier: 'session/session-vote (plenary) or meeting-vote (committee)',
       coverage: [
         'Nominal votes observed as early as May 2003',
         'Speeches may lag publication by two calendar months',
