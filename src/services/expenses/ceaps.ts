@@ -10,8 +10,10 @@ import {
   brl,
   companySupplierId,
   type ExpenseRow,
+  foldExpenseType,
   maskCpfs,
   maskFormattedCpfs,
+  matchesExpenseType,
   publicSupplierId,
 } from './expense-row.js';
 import { memberQuotaLedger, quotaLedger } from './quota-ledger.js';
@@ -49,6 +51,7 @@ interface SenateYear {
 }
 
 interface ReceiptFilters {
+  expenseType?: string | undefined;
   month: number | undefined;
   supplier: string | undefined;
 }
@@ -126,13 +129,15 @@ export function senateYear(ctx: Context, year: number, signal: AbortSignal): Pro
 function matchingReceipts(
   receipts: readonly SenateReceipt[],
   memberId: string | undefined,
-  { month, supplier }: ReceiptFilters,
+  { month, supplier, expenseType }: ReceiptFilters,
 ) {
+  const foldedType = foldExpenseType(expenseType);
   return receipts.filter(
     (entry) =>
       (memberId === undefined || entry.memberId === memberId) &&
       (month === undefined || entry.row.month === month) &&
-      (supplier === undefined || companySupplierId(entry.row.supplier_id) === supplier),
+      (supplier === undefined || companySupplierId(entry.row.supplier_id) === supplier) &&
+      (foldedType === undefined || matchesExpenseType(entry.row.type, foldedType)),
   );
 }
 

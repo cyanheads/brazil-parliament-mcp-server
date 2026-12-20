@@ -81,7 +81,7 @@ function supplierTotal(group: SupplierGroup) {
 export function quotaLedger(entries: ReadonlyArray<LedgerEntry>) {
   const { total, types, suppliers } = tally(entries);
   return {
-    items: entries.map((entry) => entry.row),
+    items: entries.map((entry) => ({ ...entry.row })),
     grand_total: decimal(total),
     totals_by_type: categoryTotals(types),
     totals_by_supplier: Array.from(suppliers.values(), supplierTotal),

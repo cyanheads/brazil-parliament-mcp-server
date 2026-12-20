@@ -3,7 +3,7 @@
  * @module services/expenses/expense-row
  */
 import { z } from '@cyanheads/mcp-ts-core';
-import { upstreamShapeError } from '../shared/parliament-wire.js';
+import { fold, upstreamShapeError } from '../shared/parliament-wire.js';
 
 export const expenseRow = z.object({
   chamber: z.enum(['camara', 'senado']).describe('Chamber publishing this expense.'),
@@ -45,6 +45,16 @@ const companyIdPattern = /^\d{14}$|^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/;
 export function companySupplierId(value: string | null | undefined): string | undefined {
   if (value && companyIdPattern.test(value)) return value.replace(/\D/g, '');
   return undefined;
+}
+
+/** Normalize an optional expense_type filter for matching, returning undefined when empty. */
+export function foldExpenseType(value: string | undefined): string | undefined {
+  return value === undefined ? undefined : fold(value).trim() || undefined;
+}
+
+/** Match a published expense category against a folded, trimmed substring filter. */
+export function matchesExpenseType(type: string | null, foldedExpenseType: string): boolean {
+  return type !== null && fold(type).trim().includes(foldedExpenseType);
 }
 
 /** The Senado mask reveals only the first three and last two digits. */

@@ -3,6 +3,7 @@ import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { createMockContext, runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { searchExpensesTool } from '@/mcp-server/tools/definitions/search-expenses.tool.js';
+import { camaraReceipts } from '@/services/expenses/camara-expenses.js';
 import { senateYear } from '@/services/expenses/ceaps.js';
 import { success } from '../services/tool-wire.js';
 import ceaps2025 from './fixtures/ceaps-2025-sample.json' with { type: 'json' };
@@ -920,4 +921,836 @@ it('preserves distinct Senado receipt_id values for otherwise identical CEAPS ro
   });
   expect(result.text).toContain('"receipt_id" ` ` "7002"');
   expect(result.text).toContain('"receipt_id" ` ` "7001"');
+});
+
+/** Real Câmara 2025 receipts from deputy 209787 plus cod 15 trailing-space and null-type rows. */
+const camara209787Page1 = [
+  ...Array.from({ length: 97 }, () => ({
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR',
+    tipoDocumento: 'Nota Fiscal',
+    dataDocumento: '2025-01-17T00:00:00',
+    numDocumento: '719',
+    valorDocumento: 100.0,
+    urlDocumento:
+      'https://www.camara.leg.br/cota-parlamentar/documentos/publ/3605/2025/7868854.pdf',
+    nomeFornecedor: 'Nexter Outsourcing de Impressão LTDA',
+    cnpjCpfFornecedor: '31364173000112',
+    valorLiquido: -100.0,
+    valorGlosa: 0.0,
+  })),
+  {
+    ano: 2025,
+    mes: 2,
+    tipoDespesa: 'MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR',
+    tipoDocumento: 'Recibos/Outros',
+    dataDocumento: '2025-02-03T00:00:00',
+    numDocumento: '351290225021',
+    valorDocumento: 1495.57,
+    urlDocumento:
+      'https://www.camara.leg.br/cota-parlamentar/documentos/publ/3605/2025/7864177.pdf',
+    nomeFornecedor: 'condominio do edificio dr justo antonio',
+    cnpjCpfFornecedor: '33651737000123',
+    valorLiquido: -1359.61,
+    valorGlosa: 135.96,
+  },
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'COMBUSTÍVEIS E LUBRIFICANTES.',
+    tipoDocumento: 'Nota Fiscal',
+    dataDocumento: '2025-01-14T00:00:00',
+    numDocumento: '470255',
+    valorDocumento: 234.37,
+    urlDocumento:
+      'https://www.camara.leg.br/cota-parlamentar/documentos/publ/3605/2025/7855830.pdf',
+    nomeFornecedor: 'posto expresso amazonas',
+    cnpjCpfFornecedor: '33972298000150',
+    valorLiquido: -234.37,
+    valorGlosa: 0.0,
+  },
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'PASSAGEM AÉREA - SIGEPA',
+    tipoDocumento: 'Nota Fiscal',
+    dataDocumento: '2025-01-22T12:00:00',
+    numDocumento: '9572216578433',
+    valorDocumento: 363.33,
+    urlDocumento: null,
+    nomeFornecedor: 'TAM',
+    cnpjCpfFornecedor: '02012862000160',
+    valorLiquido: 363.33,
+    valorGlosa: 0.0,
+  },
+];
+
+const camara209787Page2 = [
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'COMBUSTÍVEIS E LUBRIFICANTES.',
+    tipoDocumento: 'Nota Fiscal',
+    dataDocumento: '2025-01-31T00:00:00',
+    numDocumento: '49026',
+    valorDocumento: 230.1,
+    urlDocumento:
+      'https://www.camara.leg.br/cota-parlamentar/documentos/publ/3605/2025/7866120.pdf',
+    nomeFornecedor: 'RABELO DERIVADOS DE PETROLEO LTDA',
+    cnpjCpfFornecedor: '42981407000197',
+    valorLiquido: -230.1,
+    valorGlosa: 0.0,
+  },
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'PASSAGEM AÉREA - SIGEPA',
+    tipoDocumento: 'Nota Fiscal',
+    dataDocumento: '2025-01-31T12:00:00',
+    numDocumento: 'GHBI9P',
+    valorDocumento: -1723.49,
+    urlDocumento: null,
+    nomeFornecedor: 'AZUL',
+    cnpjCpfFornecedor: '09296295000160',
+    valorLiquido: -1723.49,
+    valorGlosa: 0.0,
+  },
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES ',
+    tipoDocumento: 'Recibos/Outros',
+    dataDocumento: '2025-01-20T00:00:00',
+    numDocumento: '000167',
+    valorDocumento: 500.0,
+    urlDocumento: null,
+    nomeFornecedor: 'LOCADORA A',
+    cnpjCpfFornecedor: cpfA,
+    valorLiquido: 500.0,
+    valorGlosa: 0.0,
+  },
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: 'LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES ',
+    tipoDocumento: 'Recibos/Outros',
+    dataDocumento: '2025-01-21T00:00:00',
+    numDocumento: '000168',
+    valorDocumento: 250.0,
+    urlDocumento: null,
+    nomeFornecedor: 'LOCADORA B',
+    cnpjCpfFornecedor: cpfB,
+    valorLiquido: 250.0,
+    valorGlosa: 0.0,
+  },
+  {
+    ano: 2025,
+    mes: 1,
+    tipoDespesa: null,
+    tipoDocumento: 'Nota Fiscal',
+    dataDocumento: null,
+    numDocumento: '7950599',
+    valorDocumento: 10.0,
+    urlDocumento: null,
+    nomeFornecedor: 'RAMAL',
+    cnpjCpfFornecedor: '00000000000006',
+    valorLiquido: 10.0,
+    valorGlosa: 0.0,
+  },
+];
+
+function stubCamara209787(memberId: string) {
+  fetchMock.mockImplementation(async (rawUrl) => {
+    const url = new URL(rawUrl);
+    if (
+      url.hostname === 'dadosabertos.camara.leg.br' &&
+      url.pathname === `/api/v2/deputados/${memberId}/despesas`
+    ) {
+      const page = url.searchParams.get('pagina');
+      if (page === '1') {
+        return Response.json(
+          {
+            dados: camara209787Page1,
+            links: [
+              { rel: 'next', href: `/api/v2/deputados/${memberId}/despesas?pagina=2&itens=100` },
+            ],
+          },
+          { headers: { 'x-total-count': '105' } },
+        );
+      }
+      if (page === '2') {
+        return Response.json({ dados: camara209787Page2 }, { headers: { 'x-total-count': '105' } });
+      }
+    }
+    throw new Error(`Unexpected upstream route: ${url.href}`);
+  });
+}
+
+it('characterizes unfiltered multi-page Câmara aggregation, sign discrepancy totals, and warm cache reuse', async () => {
+  const memberId = '209786';
+  stubCamara209787(memberId);
+  const first = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      limit: 2,
+    }),
+  );
+  expect(first.data).toMatchObject({
+    total: 105,
+    limit: 2,
+    next_offset: 2,
+    grand_total: '-12124.24',
+    totals_by_type: [
+      {
+        type: 'MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR',
+        count: 98,
+        amount: '-11059.61',
+      },
+      { type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '-464.47' },
+      { type: 'PASSAGEM AÉREA - SIGEPA', count: 2, amount: '-1360.16' },
+      {
+        type: 'LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES ',
+        count: 2,
+        amount: '750.00',
+      },
+      { type: null, count: 1, amount: '10.00' },
+    ],
+    computed_totals: {
+      basis: 'gross_minus_disallowed',
+      grand_total: '10923.92',
+      totals_by_type: [
+        {
+          type: 'MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR',
+          count: 98,
+          amount: '11059.61',
+        },
+        { type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '464.47' },
+        { type: 'PASSAGEM AÉREA - SIGEPA', count: 2, amount: '-1360.16' },
+        {
+          type: 'LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES ',
+          count: 2,
+          amount: '750.00',
+        },
+        { type: null, count: 1, amount: '10.00' },
+      ],
+    },
+    coverage: [{ chamber: 'camara', status: 'ok', total: 105, applied_scope: { year: 2025 } }],
+    notice: expect.stringContaining('possible sign discrepancies'),
+  });
+  expect(first.text).toContain('"-12124.24"');
+  expect(first.text).toContain('"10923.92"');
+  expect(JSON.stringify(first)).not.toMatch(/990(?:000000|111111)01/);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // Second call on the same deputy/year reuses the cached projection with 0 extra fetches.
+  const second = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      offset: 102,
+      limit: 5,
+    }),
+  );
+  expect(second.data).toMatchObject({
+    total: 105,
+    next_offset: null,
+    items: [
+      { supplier: 'LOCADORA A', supplier_id: '990.***.***-01', amount: '500.00' },
+      { supplier: 'LOCADORA B', supplier_id: '990.***.***-01', amount: '250.00' },
+      { type: null, supplier: 'RAMAL', amount: '10.00' },
+    ],
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('filters Câmara receipts by expense_type, reuses the redacted cache across categories without raw CPFs, and isolates cache mutations', async () => {
+  const memberId = '209787';
+  stubCamara209787(memberId);
+
+  // 1. Category with sign discrepancy across pages 1 and 2 (cold load: 2 requests).
+  const fuel = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      expense_type: '  combustiveis  ',
+      limit: 1,
+    }),
+  );
+  expect(fuel.data).toMatchObject({
+    total: 2,
+    limit: 1,
+    next_offset: 1,
+    grand_total: '-464.47',
+    items: [
+      {
+        type: 'COMBUSTÍVEIS E LUBRIFICANTES.',
+        supplier: 'posto expresso amazonas',
+        amount: '-234.37',
+      },
+    ],
+    totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '-464.47' }],
+    totals_by_supplier: [
+      { supplier: 'posto expresso amazonas', count: 1, amount: '-234.37' },
+      { supplier: 'RABELO DERIVADOS DE PETROLEO LTDA', count: 1, amount: '-230.10' },
+    ],
+    computed_totals: {
+      basis: 'gross_minus_disallowed',
+      grand_total: '464.47',
+      totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '464.47' }],
+    },
+    coverage: [
+      {
+        chamber: 'camara',
+        status: 'ok',
+        total: 2,
+        applied_scope: { year: 2025, expense_type: 'combustiveis' },
+      },
+    ],
+    notice: expect.stringContaining('possible sign discrepancies'),
+  });
+  expect(fuel.text).toContain('"-464.47"');
+  expect(fuel.text).toContain('"464.47"');
+  expect(fuel.text).toContain('"combustiveis"');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // Mutate returned arrays and item properties to verify cache-mutation isolation.
+  const mutableFuel = fuel.data as {
+    items: Record<string, unknown>[];
+    totals_by_type: unknown[];
+    totals_by_supplier: unknown[];
+  };
+  const [firstItem] = mutableFuel.items;
+  expect(firstItem).toBeDefined();
+  if (firstItem) firstItem.amount = '999999.99';
+  mutableFuel.items.push({ chamber: 'camara', amount: '1.00' });
+  mutableFuel.totals_by_type.pop();
+  mutableFuel.totals_by_supplier.pop();
+
+  // 2. Category without sign discrepancy (warm cache: 0 extra upstream requests).
+  const airfare = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      expense_type: 'passagem aerea',
+    }),
+  );
+  expect(airfare.data).toMatchObject({
+    total: 2,
+    grand_total: '-1360.16',
+    totals_by_type: [{ type: 'PASSAGEM AÉREA - SIGEPA', count: 2, amount: '-1360.16' }],
+    totals_by_supplier: [
+      { supplier: 'TAM', count: 1, amount: '363.33' },
+      { supplier: 'AZUL', count: 1, amount: '-1723.49' },
+    ],
+    coverage: [
+      {
+        chamber: 'camara',
+        status: 'ok',
+        total: 2,
+        applied_scope: { year: 2025, expense_type: 'passagem aerea' },
+      },
+    ],
+  });
+  expect(airfare.data).not.toHaveProperty('computed_totals');
+  expect(airfare.data).not.toHaveProperty('notice');
+  expect(airfare.text).toContain('"-1360.16"');
+  expect(airfare.text).not.toContain('sign discrepancies');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // 3. Combining-mark + space prefix trims after folding.
+  const combiningPrefix = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      expense_type: '\u0301 Passagem',
+    }),
+  );
+  expect(combiningPrefix.data).toMatchObject({
+    total: 2,
+    grand_total: '-1360.16',
+    coverage: [{ applied_scope: { year: 2025, expense_type: '\u0301 Passagem' } }],
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // 4. Câmara cod 15 trailing-space label matches substring and full label (with or without trailing space),
+  // preserving distinct masked CPF supplier groups.
+  const cod15Full = 'LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES';
+  for (const label of ['fretamento de embarcacoes', cod15Full, `${cod15Full} `]) {
+    const boats = success(
+      await runToolContract(searchExpensesTool, {
+        chamber: 'camara',
+        member_id: memberId,
+        year: 2025,
+        expense_type: label,
+      }),
+    );
+    expect(boats.data).toMatchObject({
+      total: 2,
+      grand_total: '750.00',
+      totals_by_type: [{ type: `${cod15Full} `, count: 2, amount: '750.00' }],
+      totals_by_supplier: [
+        { supplier: 'LOCADORA A', supplier_id: '990.***.***-01', count: 1, amount: '500.00' },
+        { supplier: 'LOCADORA B', supplier_id: '990.***.***-01', count: 1, amount: '250.00' },
+      ],
+      coverage: [{ applied_scope: { year: 2025, expense_type: label.trim() } }],
+    });
+    expect(JSON.stringify(boats)).not.toMatch(/990(?:000000|111111)01/);
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // 5. Re-read mutated category and unfiltered/blank calls: still exact and uncorrupted, 0 extra requests.
+  const fuelAgain = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      expense_type: 'combustiveis',
+      offset: 2,
+    }),
+  );
+  expect(fuelAgain.data).toMatchObject({
+    total: 2,
+    items: [],
+    grand_total: '-464.47',
+    totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '-464.47' }],
+    notice: expect.stringContaining('past the last receipt'),
+  });
+  for (const blank of [undefined, '', '   ']) {
+    const unfiltered = success(
+      await runToolContract(searchExpensesTool, {
+        chamber: 'camara',
+        member_id: memberId,
+        year: 2025,
+        expense_type: blank,
+        limit: 200,
+      }),
+    );
+    expect(unfiltered.data).toMatchObject({
+      total: 105,
+      limit: 100,
+      next_offset: 100,
+      grand_total: '-12124.24',
+      computed_totals: { basis: 'gross_minus_disallowed', grand_total: '10923.92' },
+      coverage: [{ applied_scope: { year: 2025 } }],
+    });
+    expect(unfiltered.data).not.toHaveProperty('coverage.0.applied_scope.expense_type');
+    expect(unfiltered.text).toContain('capped at 100');
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // 6. Zero matches with nonblank expense_type points to brparl_list_reference (expense_types) on both surfaces.
+  const miss = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      expense_type: 'categoria inexistente',
+    }),
+  );
+  expect(miss.data).toMatchObject({
+    total: 0,
+    items: [],
+    grand_total: '0.00',
+    totals_by_type: [],
+    totals_by_supplier: [],
+    coverage: [{ applied_scope: { year: 2025, expense_type: 'categoria inexistente' } }],
+    notice: expect.stringContaining('brparl_list_reference'),
+  });
+  expect(miss.data).toMatchObject({ notice: expect.stringContaining('expense_types') });
+  expect(miss.data).not.toHaveProperty('computed_totals');
+  expect(miss.text).toContain('brparl_list_reference');
+  expect(miss.text).toContain('expense_types');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // 7. Shared projection cache holds JSON-serializable redacted receipts with no raw CPFs and no BigInts.
+  const ctx = createMockContext();
+  const cached = await camaraReceipts(ctx, memberId, 2025, undefined, undefined, ctx.signal);
+  expect(cached).toHaveLength(105);
+  const serialized = JSON.stringify(cached);
+  expect(serialized).not.toContain(cpfA);
+  expect(serialized).not.toContain(cpfB);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('serves unfiltered-then-filtered Câmara calls in reverse order from the same warm cache, and keeps CPF bypass uncached', async () => {
+  const memberId = '209788';
+  stubCamara209787(memberId);
+
+  const full = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      limit: 1,
+    }),
+  );
+  expect(full.data).toMatchObject({ total: 105, grand_total: '-12124.24' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  const office = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      expense_type: 'manutencao de escritorio',
+      limit: 1,
+    }),
+  );
+  expect(office.data).toMatchObject({
+    total: 98,
+    grand_total: '-11059.61',
+    computed_totals: { grand_total: '11059.61' },
+    coverage: [{ applied_scope: { year: 2025, expense_type: 'manutencao de escritorio' } }],
+  });
+  const again = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: memberId,
+      year: 2025,
+      limit: 1,
+    }),
+  );
+  expect(again.data).toMatchObject({ total: 105, grand_total: '-12124.24' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // Default 6-month window echoes both window and expense_type.
+  fetchMock.mockReset().mockImplementation(async (rawUrl) => {
+    const url = new URL(rawUrl);
+    if (
+      url.hostname === 'dadosabertos.camara.leg.br' &&
+      url.pathname === '/api/v2/deputados/209789/despesas'
+    ) {
+      return Response.json(
+        { dados: [camara209787Page1[98]] },
+        { headers: { 'x-total-count': '1' } },
+      );
+    }
+    if (
+      url.hostname === 'dadosabertos.camara.leg.br' &&
+      url.pathname === '/api/v2/deputados/209790/despesas'
+    ) {
+      return Response.json(
+        { dados: [camara209787Page1[98]] },
+        { headers: { 'x-total-count': '1' } },
+      );
+    }
+    if (
+      url.hostname === 'dadosabertos.camara.leg.br' &&
+      url.pathname === '/api/v2/deputados/209791/despesas'
+    ) {
+      return Response.json(
+        { dados: [camara209787Page2[2], camara209787Page2[4]] },
+        { headers: { 'x-total-count': '2' } },
+      );
+    }
+    throw new Error(`Unexpected upstream route: ${url.href}`);
+  });
+
+  const windowed = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: '209789',
+      expense_type: 'combustiveis',
+    }),
+  );
+  expect(windowed.data).toMatchObject({
+    total: 1,
+    coverage: [{ applied_scope: { window: 'last six months', expense_type: 'combustiveis' } }],
+  });
+
+  // Month-only zero match carries both the multi-year notice and the expense_types notice.
+  const monthMiss = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'camara',
+      member_id: '209790',
+      month: 1,
+      expense_type: 'telefonia',
+    }),
+  );
+  expect(monthMiss.data).toMatchObject({
+    total: 0,
+    coverage: [{ applied_scope: { month: 1, expense_type: 'telefonia' } }],
+    notice: expect.stringContaining('across multiple accounting years'),
+  });
+  expect(monthMiss.text).toContain('brparl_list_reference');
+  expect(monthMiss.text).toContain('expense_types');
+
+  // Raw CPF supplier filter bypasses cache on every call even with expense_type.
+  for (let call = 1; call <= 2; call++) {
+    const cpfFiltered = success(
+      await runToolContract(searchExpensesTool, {
+        chamber: 'camara',
+        member_id: '209791',
+        year: 2025,
+        supplier_id: '990.000.000-01',
+        expense_type: 'fretamento de embarcacoes',
+      }),
+    );
+    expect(cpfFiltered.data).toMatchObject({
+      total: 1,
+      grand_total: '500.00',
+      items: [{ supplier: 'LOCADORA A', supplier_id: '990.***.***-01', amount: '500.00' }],
+    });
+    expect(JSON.stringify(cpfFiltered)).not.toMatch(/990(?:\.000\.000-|000000)01/);
+  }
+  const cpfCalls = fetchMock.mock.calls.filter(([u]) => new URL(u).pathname.includes('/209791/'));
+  expect(cpfCalls).toHaveLength(2);
+  expect(cpfCalls.map(([, init]) => init?.cache)).toEqual(['no-store', 'no-store']);
+});
+
+it('filters single-senator Senado receipts by expense_type, handles trailing spaces/periods and null types, and keeps senado_yearly_totals unfiltered', async () => {
+  // Real captured Senado CEAPS 2025 rows for Confúcio Moura (codSenador 475), stored under year 2029.
+  const trailingSpaceType =
+    'Aquisição de material de consumo para uso no escritório político, inclusive aquisição ou locação de software, despesas postais, aquisição de publicações, locação de móveis e de equipamentos. ';
+  const trailingPeriodType =
+    'Aluguel de imóveis para escritório político, compreendendo despesas concernentes a eles.';
+  const senadoRows = [
+    {
+      id: 2265049,
+      tipoDocumento: 'Nota Fiscal Eletrônica',
+      ano: 2029,
+      mes: 8,
+      codSenador: 475,
+      nomeSenador: 'CONFÚCIO MOURA',
+      tipoDespesa: 'Divulgação da atividade parlamentar',
+      cpfCnpj: '33.922.957/0001-44',
+      fornecedor: 'LEIVINHA PEREIRA DE OLIVEIRA',
+      documento: '308',
+      data: '2029-08-25',
+      detalhamento: 'Despesa com divulgação da atividade parlamentar',
+      valorReembolsado: 700,
+    },
+    {
+      id: 2267505,
+      tipoDocumento: 'Recibo',
+      ano: 2029,
+      mes: 9,
+      codSenador: 475,
+      nomeSenador: 'CONFÚCIO MOURA',
+      tipoDespesa: trailingPeriodType,
+      cpfCnpj: '457.***.***-00',
+      fornecedor: 'DANIEL SLAVIERO FÁVERO',
+      documento: '09',
+      data: '2029-09-10',
+      detalhamento: 'Despesa com aluguel do escritório de apoio',
+      valorReembolsado: 1387.75,
+    },
+    {
+      id: 2268602,
+      tipoDocumento: 'Nota Fiscal Eletrônica',
+      ano: 2029,
+      mes: 9,
+      codSenador: 475,
+      nomeSenador: 'CONFÚCIO MOURA',
+      tipoDespesa: trailingSpaceType,
+      cpfCnpj: '06.115.157/0001-49',
+      fornecedor: 'INVISUAL TECNOLOGIA LTDA.',
+      documento: '1251',
+      data: '2029-10-01',
+      detalhamento: 'Despesa com serviço de licenciamento solução de e-mail ref. setembro',
+      valorReembolsado: 840,
+    },
+    {
+      id: 2263019,
+      tipoDocumento: 'Passagem / Bilhete / Código Localizador',
+      ano: 2029,
+      mes: 8,
+      codSenador: 475,
+      nomeSenador: 'CONFÚCIO MOURA',
+      tipoDespesa: 'Passagens aéreas, aquáticas e terrestres nacionais',
+      cpfCnpj: '14.443.929/0001-08',
+      fornecedor: 'MERLY VIAGENS & TURISMO LTDA-ME',
+      documento: 'QOBFDX',
+      data: '2029-07-08',
+      detalhamento: 'Companhia Aérea: LATAM, Localizador: QOBFDX.',
+      valorReembolsado: 2969,
+    },
+    {
+      id: 2248901,
+      tipoDocumento: 'Recibo',
+      ano: 2029,
+      mes: 1,
+      codSenador: 475,
+      nomeSenador: 'CONFÚCIO MOURA',
+      tipoDespesa: null,
+      cpfCnpj: '04.864.533/0001-72',
+      fornecedor: 'CHIOVATO PARTICIPAÇÕES LTDA',
+      documento: null,
+      data: '2029-01-31',
+      detalhamento: null,
+      valorReembolsado: 3500,
+    },
+  ];
+  fetchMock.mockImplementation(async (rawUrl) => {
+    const url = new URL(rawUrl);
+    if (
+      url.hostname === 'adm.senado.gov.br' &&
+      url.pathname === '/adm-dadosabertos/api/v1/senadores/despesas_ceaps/2029'
+    ) {
+      return Response.json(senadoRows);
+    }
+    if (
+      url.hostname === 'adm.senado.gov.br' &&
+      url.pathname === '/adm-dadosabertos/api/v1/senadores/475/recursos-utilizados'
+    ) {
+      return Response.json({
+        statusCode: 200,
+        data: [
+          {
+            ano: 2029,
+            cotas: {
+              totalValor: 9396.75,
+              despesas: [
+                { recurso: 'Divulgação', valor: 700 },
+                { recurso: 'Aluguel', valor: 1387.75 },
+                { recurso: 'Material', valor: 840 },
+                { recurso: 'Passagens', valor: 2969 },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    throw new Error(`Unexpected upstream route: ${url.href}`);
+  });
+
+  // Trailing-space category matches substring and full label (with or without trailing space).
+  for (const query of [
+    'aquisicao de material',
+    'equipamentos.',
+    trailingSpaceType.trim(),
+    trailingSpaceType,
+  ]) {
+    const res = success(
+      await runToolContract(searchExpensesTool, {
+        chamber: 'senado',
+        member_id: '475',
+        year: 2029,
+        expense_type: query,
+      }),
+    );
+    expect(res.data).toMatchObject({
+      total: 1,
+      grand_total: '840.00',
+      items: [{ receipt_id: '2268602', type: trailingSpaceType, amount: '840.00' }],
+      totals_by_type: [{ type: trailingSpaceType, count: 1, amount: '840.00' }],
+      totals_by_supplier: [{ supplier: 'INVISUAL TECNOLOGIA LTDA.', count: 1, amount: '840.00' }],
+      senado_yearly_totals: { total: '9396.75' },
+      coverage: [{ applied_scope: { year: 2029, expense_type: query.trim() } }],
+    });
+    expect(res.text).toContain('"840.00"');
+    expect(res.text).toContain('"9396.75"');
+  }
+
+  // Trailing-period category and combining-mark prefix.
+  const rent = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'senado',
+      member_id: '475',
+      year: 2029,
+      expense_type: 'aluguel de imoveis',
+    }),
+  );
+  expect(rent.data).toMatchObject({
+    total: 1,
+    grand_total: '1387.75',
+    items: [{ receipt_id: '2267505', type: trailingPeriodType }],
+    senado_yearly_totals: { total: '9396.75' },
+    coverage: [{ applied_scope: { year: 2029, expense_type: 'aluguel de imoveis' } }],
+  });
+
+  const prefix = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'senado',
+      member_id: '475',
+      year: 2029,
+      expense_type: '\u0301 Passagens',
+    }),
+  );
+  expect(prefix.data).toMatchObject({
+    total: 1,
+    grand_total: '2969.00',
+    items: [{ receipt_id: '2263019' }],
+  });
+
+  // Blank expense_type acts as omitted and includes type: null receipts.
+  const blank = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'senado',
+      member_id: '475',
+      year: 2029,
+      expense_type: '   ',
+    }),
+  );
+  expect(blank.data).toMatchObject({
+    total: 5,
+    grand_total: '9396.75',
+    coverage: [{ applied_scope: { year: 2029 } }],
+  });
+  expect(blank.data).not.toHaveProperty('coverage.0.applied_scope.expense_type');
+
+  // Zero matches emit the expense_types notice on both surfaces and preserve senado_yearly_totals.
+  const miss = success(
+    await runToolContract(searchExpensesTool, {
+      chamber: 'senado',
+      member_id: '475',
+      year: 2029,
+      expense_type: 'seguranca privada',
+    }),
+  );
+  expect(miss.data).toMatchObject({
+    total: 0,
+    items: [],
+    grand_total: '0.00',
+    totals_by_type: [],
+    totals_by_supplier: [],
+    senado_yearly_totals: { total: '9396.75' },
+    coverage: [{ applied_scope: { year: 2029, expense_type: 'seguranca privada' } }],
+    notice: expect.stringContaining('brparl_list_reference'),
+  });
+  expect(miss.data).toMatchObject({ notice: expect.stringContaining('expense_types') });
+  expect(miss.text).toContain('brparl_list_reference');
+  expect(miss.text).toContain('expense_types');
+
+  expect(
+    fetchMock.mock.calls.filter(([u]) => new URL(u).pathname.includes('despesas_ceaps')),
+  ).toHaveLength(1);
+});
+
+it('rejects combining-mark-only expense_type with expense_type_empty before any upstream request on both chambers', async () => {
+  const hint =
+    'Pass an expense category label or substring (or call brparl_list_reference with topic=expense_types), or omit expense_type.';
+  const invalidValues = ['\u0301', ' \u0301\u0327 ', '\u0301 \u0327\t\u0303'];
+  const targets = [
+    { chamber: 'camara', member_id: '209787' },
+    { chamber: 'camara' },
+    { chamber: 'senado', member_id: '475' },
+    { chamber: 'senado' },
+  ] as const;
+  for (const target of targets) {
+    for (const expense_type of invalidValues) {
+      const result = await runToolContract(searchExpensesTool, { ...target, expense_type });
+      expect(result).toMatchObject({
+        isError: true,
+        structuredContent: {
+          error: {
+            code: JsonRpcErrorCode.ValidationError,
+            message: 'The expense_type filter is empty once accents are removed.',
+            data: { reason: 'expense_type_empty', recovery: { hint } },
+          },
+        },
+      });
+      const text = JSON.stringify(result.content);
+      expect(text).toContain('expense_type_empty');
+      expect(text).toContain(hint);
+    }
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
 });

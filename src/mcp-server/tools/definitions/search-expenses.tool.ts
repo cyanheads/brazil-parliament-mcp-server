@@ -11,7 +11,7 @@ import {
   senateTotals,
   senateWideLedger,
 } from '../../../services/expenses/ceaps.js';
-import { expenseRow } from '../../../services/expenses/expense-row.js';
+import { expenseRow, foldExpenseType } from '../../../services/expenses/expense-row.js';
 import { isNotFound, isTransient, startOperation } from '../../../services/parliament-client.js';
 import {
   brasiliaDay,
@@ -44,7 +44,7 @@ const supplierPattern =
 export const searchExpensesTool = tool('brparl_search_expenses', {
   title: 'Search Brazilian Quota Expenses',
   description:
-    'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. In Senado, omit member_id to read every senator’s receipts for the year with totals by senator, and each receipt carries receipt_id. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
+    'Read one Brazilian deputy’s CEAP or senator’s CEAPS quota receipts, with totals by category and supplier over the full filtered set. Narrow by year, month, supplier_id, or expense_type (case- and accent-insensitive category substring from brparl_list_reference with topic: "expense_types" or totals_by_type). In Senado, omit member_id to read every senator’s receipts for the year with totals by senator, and each receipt carries receipt_id. Amounts are BRL and descriptions are in Portuguese. Find the member ID with brparl_search_members.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     chamber: z.enum(['camara', 'senado']).describe('Chamber of the member.'),
@@ -74,6 +74,9 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       .describe('Quota accounting month, 1 through 12.'),
     supplier_id: blankAsOmitted(z.string().trim().regex(supplierPattern)).describe(
       'Supplier CNPJ in either chamber, or CPF in Câmara, with or without punctuation.',
+    ),
+    expense_type: blankAsOmitted(z.string().trim()).describe(
+      'Expense category label or substring from brparl_list_reference (topic: "expense_types") or totals_by_type, ignoring case and accents. Filters receipts and totals before paging; senado_yearly_totals stays unfiltered.',
     ),
     ...pageInputs,
   }),
@@ -183,8 +186,22 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       recovery: 'Find the deputy with brparl_search_members and retry with the returned ID.',
       thrownBy: 'service',
     },
+    {
+      reason: 'expense_type_empty',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'The expense_type filter is empty once accents are removed.',
+      recovery:
+        'Pass an expense category label or substring (or call brparl_list_reference with topic=expense_types), or omit expense_type.',
+    },
   ],
   async handler(input, ctx) {
+    const expenseType = input.expense_type;
+    // A folded expense_type with nothing left would substring-match every classified receipt.
+    if (expenseType !== undefined && foldExpenseType(expenseType) === undefined)
+      throw ctx.fail(
+        'expense_type_empty',
+        'The expense_type filter is empty once accents are removed.',
+      );
     const signal = startOperation(ctx);
     const { limit, notice: clampNotice } = clampLimit(input.limit, 25, 100);
     const offset = input.offset;
@@ -203,7 +220,15 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
           'member_required',
           'Câmara expense searches require member_id from brparl_search_members.',
         );
-      const result = await camaraLedger(ctx, member, input.year, input.month, supplier, signal);
+      const result = await camaraLedger(
+        ctx,
+        member,
+        input.year,
+        input.month,
+        supplier,
+        signal,
+        expenseType,
+      );
       ledger = result.ledger;
       computedTotals = result.computedTotals;
       if (computedTotals)
@@ -228,7 +253,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       scope.year = year;
       if (input.month !== undefined) scope.month = input.month;
       if (supplier !== undefined) scope.supplier_id = supplier;
-      const filters = { month: input.month, supplier };
+      const filters = { month: input.month, supplier, expenseType };
       sources.push(ceapsFileUrl(year));
       if (member === undefined) {
         wide = await senateWideLedger(ctx, year, filters, signal);
@@ -248,9 +273,14 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
         if (!published) notices.push('The separate Senado yearly quota summary is unavailable.');
       }
     }
+    if (expenseType !== undefined) scope.expense_type = expenseType;
     const total = ledger.items.length;
     if (!total) {
-      if (input.chamber === 'senado' && (input.month !== undefined || supplier !== undefined))
+      if (expenseType !== undefined)
+        notices.push(
+          'No receipts matched the expense_type filter. Call brparl_list_reference with topic: "expense_types" to see published categories, or remove a filter to broaden the search.',
+        );
+      else if (input.chamber === 'senado' && (input.month !== undefined || supplier !== undefined))
         notices.push(
           'No receipts matched the Senado filters. Check the accounting month or company CNPJ, or remove a filter to broaden the search.',
         );

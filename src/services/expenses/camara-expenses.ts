@@ -1,5 +1,5 @@
 /**
- * @fileoverview Read all Câmara reimbursement pages and retain only the public ledger.
+ * @fileoverview Read all Câmara reimbursement pages and retain only redacted public receipts.
  * @module services/expenses/camara-expenses
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
@@ -12,8 +12,10 @@ import {
   brl,
   brlCents,
   type ExpenseRow,
+  foldExpenseType,
   maskCpfs,
   maskFormattedCpfs,
+  matchesExpenseType,
   publicSupplierId,
   receiptUrl,
 } from './expense-row.js';
@@ -35,7 +37,19 @@ const receipt = z.object({
   valorGlosa: z.number(),
 });
 
-function decodeReceipt(data: unknown) {
+type CamaraExpenseRow = ExpenseRow & {
+  disallowed_amount: string;
+  gross_amount: string;
+  net_amount: string;
+};
+
+interface CamaraReceipt {
+  row: CamaraExpenseRow;
+  /** Projection-local opaque group index; never holds raw CPFs. */
+  supplierKey: string;
+}
+
+function decodeReceipt(data: unknown, supplierKeys: Map<string, number>): CamaraReceipt {
   const parsed = receipt.safeParse(data);
   if (!parsed.success)
     throw upstreamShapeError('The Câmara returned an unrecognized CEAP receipt.');
@@ -56,29 +70,30 @@ function decodeReceipt(data: unknown) {
     gross_amount: brl(s.valorDocumento),
     disallowed_amount: brl(s.valorGlosa),
     net_amount: net,
-  } satisfies ExpenseRow;
-  return {
-    row,
-    supplierKey: s.cnpjCpfFornecedor || JSON.stringify(['supplier', s.nomeFornecedor]),
-    computedCents: brlCents(row.gross_amount) - brlCents(row.disallowed_amount),
-  };
+  } satisfies CamaraExpenseRow;
+  // Raw CPFs only key an opaque projection-local group number; neither raw CPFs nor BigInts enter the cache.
+  const key = s.cnpjCpfFornecedor || JSON.stringify(['supplier', s.nomeFornecedor]);
+  const group = supplierKeys.get(key) ?? supplierKeys.size;
+  supplierKeys.set(key, group);
+  return { row, supplierKey: String(group) };
 }
 
-/** Only the completed, redacted projection can enter the shared cache. */
-export function camaraLedger(
+/** Retains only redacted, JSON-serializable receipts in the shared cache. */
+export function camaraReceipts(
   ctx: Context,
   memberId: string,
   year: number | undefined,
   month: number | undefined,
   supplier: string | undefined,
   signal: AbortSignal,
-) {
+): Promise<readonly CamaraReceipt[]> {
   // A CPF filter is an individual's identifier: neither this cache nor the HTTP cache keeps it.
   const bypass = supplier?.length === 11;
   return cachedProjection(
     JSON.stringify(['ceap', memberId, year, month, supplier]),
     signal,
     async (loadSignal) => {
+      const supplierKeys = new Map<string, number>();
       const { items, headers } = await camaraPages(
         ctx,
         `/deputados/${memberId}/despesas`,
@@ -89,7 +104,7 @@ export function camaraLedger(
           ordenarPor: 'dataDocumento',
           ordem: 'DESC',
         },
-        decodeReceipt,
+        (data) => decodeReceipt(data, supplierKeys),
         { signal: loadSignal, bypass },
       ).catch((error: unknown) => {
         throw isNotFound(error)
@@ -100,19 +115,39 @@ export function camaraLedger(
             )
           : error;
       });
-      // A sign reversal is a warning signal. The published net can also represent a credit.
-      const possibleSignDiscrepancy = items.some(
-        ({ row, computedCents }) =>
-          row.net_amount !== '0.00' && brlCents(row.net_amount) === -computedCents,
-      );
-      return {
-        data: {
-          ledger: quotaLedger(items),
-          computedTotals: possibleSignDiscrepancy ? computedQuotaTotals(items) : undefined,
-        },
-        headers,
-      };
+      return { data: items, headers };
     },
     { bypass },
   );
+}
+
+/** Filter cached redacted Câmara receipts locally and compute complete totals. */
+export async function camaraLedger(
+  ctx: Context,
+  memberId: string,
+  year: number | undefined,
+  month: number | undefined,
+  supplier: string | undefined,
+  signal: AbortSignal,
+  expenseType?: string,
+) {
+  const receipts = await camaraReceipts(ctx, memberId, year, month, supplier, signal);
+  const foldedType = foldExpenseType(expenseType);
+  const filtered =
+    foldedType === undefined
+      ? receipts
+      : receipts.filter(({ row }) => matchesExpenseType(row.type, foldedType));
+  const computed = filtered.map((entry) => ({
+    row: entry.row,
+    computedCents: brlCents(entry.row.gross_amount) - brlCents(entry.row.disallowed_amount),
+  }));
+  // A sign reversal is a warning signal. The published net can also represent a credit.
+  const possibleSignDiscrepancy = computed.some(
+    ({ row, computedCents }) =>
+      row.net_amount !== '0.00' && brlCents(row.net_amount) === -computedCents,
+  );
+  return {
+    ledger: quotaLedger(filtered),
+    computedTotals: possibleSignDiscrepancy ? computedQuotaTotals(computed) : undefined,
+  };
 }

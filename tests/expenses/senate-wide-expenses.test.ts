@@ -434,13 +434,14 @@ it('treats a blank Senado member_id as every senator', async () => {
   expect(blank.data).toHaveProperty('totals_by_member.3.member_id', '5732');
 });
 
-it('advertises member_id as optional and the all-senator fields as optional outputs', () => {
+it('advertises member_id and expense_type as optional and the all-senator fields as optional outputs', () => {
   const input = z.toJSONSchema(searchExpensesTool.input, { io: 'input' }) as {
     required: string[];
     properties: Record<string, object>;
   };
   expect(input.required).toEqual(['chamber']);
   expect(input.properties.member_id).toMatchObject({ type: 'string', pattern: '^0*[1-9]\\d*$' });
+  expect(input.properties.expense_type).toMatchObject({ type: 'string' });
   const output = z.toJSONSchema(searchExpensesTool.output, { io: 'output' }) as {
     required: string[];
     properties: Record<string, { items?: { required: string[]; properties: object } }>;
@@ -453,4 +454,195 @@ it('advertises member_id as optional and the all-senator fields as optional outp
   expect(output.properties.items?.items?.required).not.toContain('member_id');
   expect(output.properties.totals_by_supplier?.items?.properties).toHaveProperty('member_count');
   expect(output.properties.totals_by_supplier?.items?.required).not.toContain('member_count');
+});
+
+it('filters all-senator receipts by expense_type before member, supplier, and category totals', async () => {
+  const travelPage = await run({ expense_type: '  passagens aereas  ', limit: 2 });
+  expect(travelPage.data).toMatchObject({
+    total: 8,
+    limit: 2,
+    next_offset: 2,
+    grand_total: '11296.72',
+    totals_by_type: [{ type: travel, count: 8, amount: '11296.72' }],
+    totals_by_member: [
+      { member_id: '6372', name: 'BRUNO BONETTI', count: 5, amount: '8065.57' },
+      { member_id: '5732', name: 'RODRIGO PACHECO', count: 2, amount: '1924.38' },
+      { member_id: '35', name: 'JADER BARBALHO', count: 1, amount: '1306.77' },
+    ],
+    totals_by_supplier: [
+      { ...aerotur, count: 7, amount: '9989.95', member_count: 2 },
+      {
+        supplier: 'LATAM',
+        supplier_id: '33.937.681/0001-78',
+        count: 1,
+        amount: '1306.77',
+        member_count: 1,
+      },
+    ],
+    supplier_total: 2,
+    coverage: [
+      {
+        chamber: 'senado',
+        status: 'ok',
+        total: 8,
+        applied_scope: { year: 2025, expense_type: 'passagens aereas' },
+      },
+    ],
+  });
+  expect(travelPage.data).toHaveProperty('totals_by_member.length', 3);
+  expect(travelPage.text).toContain('"11296.72"');
+  expect(travelPage.text).toContain('"passagens aereas"');
+  expect(travelPage.text).toContain('"BRUNO BONETTI"');
+  expect(travelPage.text).not.toContain('"HAMILTON MOURÃO"');
+  expect(travelPage.text).not.toContain(bora);
+
+  // Paging boundaries on filtered all-senator results: past end and capped limit.
+  const past = await run({ expense_type: 'passagens aereas', offset: 8 });
+  expect(past.data).toMatchObject({
+    items: [],
+    totals_by_supplier: [],
+    supplier_total: 2,
+    total: 8,
+    grand_total: '11296.72',
+    next_offset: null,
+    notice: 'The offset is past the last receipt. Use a smaller offset.',
+  });
+  const capped = await run({ expense_type: '\u0301 Passagens', limit: 200 });
+  expect(capped.data).toMatchObject({
+    total: 8,
+    limit: 100,
+    grand_total: '11296.72',
+    supplier_total: 2,
+    coverage: [{ applied_scope: { year: 2025, expense_type: '\u0301 Passagens' } }],
+  });
+  expect(capped.text).toContain('capped at 100');
+
+  // Combines expense_type with month.
+  const combined = await run({ month: 9, expense_type: 'passagens aereas' });
+  expect(combined.data).toMatchObject({
+    total: 2,
+    grand_total: '1924.38',
+    totals_by_member: [{ member_id: '5732', name: 'RODRIGO PACHECO', count: 2, amount: '1924.38' }],
+    totals_by_supplier: [{ ...aerotur, count: 2, amount: '1924.38', member_count: 1 }],
+    supplier_total: 1,
+    coverage: [{ applied_scope: { year: 2025, month: 9, expense_type: 'passagens aereas' } }],
+  });
+
+  // Blank expense_type acts as omitted and retains type: null receipts.
+  const blank = await run({ expense_type: '   ', limit: 1 });
+  expect(blank.data).toMatchObject({
+    total: 14,
+    grand_total: '90273.76',
+    supplier_total: 6,
+    coverage: [{ applied_scope: { year: 2025 } }],
+  });
+  expect(blank.data).not.toHaveProperty('coverage.0.applied_scope.expense_type');
+
+  // Zero matches emit the expense_types notice on both surfaces.
+  const miss = await run({ expense_type: 'seguranca privada' });
+  expect(miss.data).toMatchObject({
+    items: [],
+    total: 0,
+    grand_total: '0.00',
+    totals_by_type: [],
+    totals_by_member: [],
+    totals_by_supplier: [],
+    supplier_total: 0,
+    next_offset: null,
+    coverage: [{ applied_scope: { year: 2025, expense_type: 'seguranca privada' } }],
+    notice: expect.stringContaining('brparl_list_reference'),
+  });
+  expect(miss.data).toMatchObject({ notice: expect.stringContaining('expense_types') });
+  expect(miss.text).toContain('brparl_list_reference');
+  expect(miss.text).toContain('expense_types');
+  expectOnlyTheYearFile();
+});
+
+it('matches trailing-space Senado labels and excludes null types in all-senator mode', async () => {
+  const trailingSpaceType =
+    'Aquisição de material de consumo para uso no escritório político, inclusive aquisição ou locação de software, despesas postais, aquisição de publicações, locação de móveis e de equipamentos. ';
+  fetchMock.mockReset().mockImplementation(async (rawUrl) => {
+    const url = new URL(rawUrl);
+    if (
+      url.hostname === 'adm.senado.gov.br' &&
+      url.pathname === '/adm-dadosabertos/api/v1/senadores/despesas_ceaps/2032'
+    ) {
+      return Response.json([
+        {
+          id: 2268602,
+          tipoDocumento: 'Nota Fiscal Eletrônica',
+          ano: 2032,
+          mes: 9,
+          codSenador: 475,
+          nomeSenador: 'CONFÚCIO MOURA',
+          tipoDespesa: trailingSpaceType,
+          cpfCnpj: '06.115.157/0001-49',
+          fornecedor: 'INVISUAL TECNOLOGIA LTDA.',
+          documento: '1251',
+          data: '2032-10-01',
+          detalhamento: 'Licenciamento solução de e-mail',
+          valorReembolsado: 840,
+        },
+        {
+          id: 2258757,
+          tipoDocumento: 'Nota Fiscal Eletrônica',
+          ano: 2032,
+          mes: 6,
+          codSenador: 5982,
+          nomeSenador: 'ALESSANDRO VIEIRA',
+          tipoDespesa: lodging,
+          cpfCnpj: '13.179.247/0001-69',
+          fornecedor: 'COMERCIAL MARIVAN LTDA',
+          documento: '3875',
+          data: '2032-06-04',
+          detalhamento: null,
+          valorReembolsado: 4000,
+        },
+        {
+          id: 2248901,
+          tipoDocumento: 'Recibo',
+          ano: 2032,
+          mes: 1,
+          codSenador: 6341,
+          nomeSenador: 'HAMILTON MOURÃO',
+          tipoDespesa: null,
+          cpfCnpj: '04.864.533/0001-72',
+          fornecedor: 'CHIOVATO PARTICIPAÇÕES LTDA',
+          documento: null,
+          data: '2032-01-31',
+          detalhamento: null,
+          valorReembolsado: 3500,
+        },
+      ]);
+    }
+    throw new Error(`Unexpected upstream route: ${url.href}`);
+  });
+  const matched = await run({ year: 2032, expense_type: 'equipamentos.' });
+  expect(matched.data).toMatchObject({
+    total: 1,
+    grand_total: '840.00',
+    totals_by_type: [{ type: trailingSpaceType, count: 1, amount: '840.00' }],
+    totals_by_member: [{ member_id: '475', name: 'CONFÚCIO MOURA', count: 1, amount: '840.00' }],
+    supplier_total: 1,
+    coverage: [{ applied_scope: { year: 2032, expense_type: 'equipamentos.' } }],
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('rejects combining-mark-only expense_type in all-senator mode before any request', async () => {
+  const result = await runToolContract(searchExpensesTool, {
+    chamber: 'senado',
+    year: 2025,
+    expense_type: '\u0301',
+  });
+  expect(result).toMatchObject({
+    isError: true,
+    structuredContent: {
+      error: {
+        code: JsonRpcErrorCode.ValidationError,
+        data: { reason: 'expense_type_empty' },
+      },
+    },
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
 });
