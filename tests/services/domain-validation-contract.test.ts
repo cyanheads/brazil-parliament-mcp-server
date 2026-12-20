@@ -6,6 +6,7 @@ import { getMemberTool } from '@/mcp-server/tools/definitions/get-member.tool.js
 import { getVoteTool } from '@/mcp-server/tools/definitions/get-vote.tool.js';
 import { listReferenceTool } from '@/mcp-server/tools/definitions/list-reference.tool.js';
 import { searchBillsTool } from '@/mcp-server/tools/definitions/search-bills.tool.js';
+import { searchExpensesTool } from '@/mcp-server/tools/definitions/search-expenses.tool.js';
 import { searchMembersTool } from '@/mcp-server/tools/definitions/search-members.tool.js';
 import { searchSpeechesTool } from '@/mcp-server/tools/definitions/search-speeches.tool.js';
 import { searchVotesTool } from '@/mcp-server/tools/definitions/search-votes.tool.js';
@@ -187,15 +188,53 @@ it.each([
     reason: 'body_format',
     call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'bad/body' }),
     message:
-      'Pass body=plenary, a Câmara body ID, or a Senado committee abbreviation such as CCJ to brparl_search_votes.',
-    hint: 'Use plenary, a Câmara committee ID (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado committee abbreviation such as CCJ.',
+      'Pass body=plenary, committees (Senado bill searches), a positive Câmara numeric code, or a Senado committee abbreviation such as CCJ to brparl_search_votes.',
+    hint: 'Use plenary, committees (for Senado bill searches), a Câmara numeric code (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado details.sigla (such as CCJ) with chamber=senado.',
+  },
+  {
+    reason: 'body_format',
+    call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'invalid' }),
+    message:
+      'Câmara body filters accept plenary or a positive numeric code; use chamber=senado for a Senado committee abbreviation in brparl_search_votes.',
+    hint: 'Use plenary, committees (for Senado bill searches), a Câmara numeric code (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado details.sigla (such as CCJ) with chamber=senado.',
+  },
+  {
+    reason: 'body_format',
+    call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'CCJ' }),
+    message:
+      'Câmara body filters accept plenary or a positive numeric code; use chamber=senado for a Senado committee abbreviation in brparl_search_votes.',
+    hint: 'Use plenary, committees (for Senado bill searches), a Câmara numeric code (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado details.sigla (such as CCJ) with chamber=senado.',
+  },
+  {
+    reason: 'body_format',
+    call: () =>
+      runToolContract(searchVotesTool, {
+        chamber: 'senado',
+        body: 'PLEN',
+        start_date: '2025-10-01',
+        end_date: '2025-10-31',
+      }),
+    message: 'Use body=plenary instead of PLEN in brparl_search_votes.',
+    hint: 'Use plenary, committees (for Senado bill searches), a Câmara numeric code (from brparl_list_reference with topic=committees and a query such as CCJC), or a Senado details.sigla (such as CCJ) with chamber=senado.',
   },
   {
     reason: 'filter_unsupported_for_chamber',
-    call: () => runToolContract(searchVotesTool, { chamber: 'camara', body: 'CCJ' }),
+    call: () =>
+      runToolContract(searchVotesTool, {
+        chamber: 'camara',
+        bill: 'PLC 38/2017',
+        body: 'committees',
+      }),
     message:
-      'Select Senado for a Senado committee abbreviation, and remove incompatible Câmara filters in brparl_search_votes.',
-    hint: 'Use chamber=senado (or chamber=both) with a Senado committee abbreviation such as CCJ, and remove Câmara-only filters.',
+      'Select Senado for body=committees, and remove incompatible Câmara filters in brparl_search_votes.',
+    hint: 'Use chamber=senado (or chamber=both) with body=committees and bill, and remove Câmara-only filters.',
+  },
+  {
+    reason: 'scope_required',
+    call: () => runToolContract(searchVotesTool, { chamber: 'senado', body: 'committees' }),
+    message:
+      'body=committees requires bill in brparl_search_votes (Senado all-committee vote searches are bill-scoped).',
+    hint: 'Pass bill (such as PLC 38/2017) with body=committees, or pass a specific Senado committee abbreviation such as CCJ with start_date and end_date.',
   },
   {
     reason: 'scope_required',
@@ -203,6 +242,28 @@ it.each([
     message:
       'Senado committee vote searches require bill or both start_date and end_date (at most one calendar year) in brparl_search_votes.',
     hint: 'Provide bill (such as PLP 68/2024) or both start_date and end_date (at most one calendar year) alongside a Senado committee abbreviation.',
+  },
+  {
+    reason: 'author_empty',
+    call: () => runToolContract(searchBillsTool, { author: '""' }),
+    message: 'The author filter is empty once double quotes are removed in brparl_search_bills.',
+    hint: 'Pass the author name without double quotes, or omit author to broaden the search.',
+  },
+  {
+    reason: 'keywords_empty',
+    call: () => runToolContract(searchBillsTool, { keywords: '\u201C\u201D' }),
+    message: 'The keywords filter is empty once double quotes are removed in brparl_search_bills.',
+    hint: 'Pass Portuguese keywords without double quotes, or omit keywords to broaden the search.',
+  },
+  {
+    reason: 'expense_type_empty',
+    call: () =>
+      runToolContract(searchExpensesTool, {
+        chamber: 'senado',
+        expense_type: '\u0301',
+      }),
+    message: 'The expense_type filter is empty once accents are removed.',
+    hint: 'Pass an expense category label or substring (or call brparl_list_reference with topic=expense_types), or omit expense_type.',
   },
   {
     reason: 'party_empty',
