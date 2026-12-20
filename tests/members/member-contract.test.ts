@@ -956,3 +956,289 @@ it('validates party and state filters on brparl_search_members and treats blanks
   );
   expect(http.calls).toHaveLength(1);
 });
+
+it('preserves real partial member section rows including undeclared profession and state-only external mandate', async () => {
+  const url209787 = `${camara}/deputados/209787`;
+  const url74079 = `${camara}/deputados/74079`;
+  upstream(
+    route(url209787, { dados: { id: 209787, ultimoStatus: { ...deputy, id: 209787 } } }),
+    route(`${url209787}/profissoes`, {
+      dados: [
+        {
+          dataHora: '2023-08-08T12:49',
+          codTipoProfissao: 887,
+          titulo: 'Profissão não declarada',
+        },
+      ],
+    }),
+    route(url74079, { dados: { id: 74079, ultimoStatus: { ...deputy, id: 74079 } } }),
+    route(`${url74079}/mandatosExternos`, {
+      dados: [
+        {
+          cargo: 'Vereador(a)',
+          siglaUf: 'PA',
+          municipio: 'Belém',
+          anoInicio: '1989',
+          anoFim: '1991',
+          siglaPartidoEleicao: 'PMDB',
+        },
+        {
+          cargo: 'Deputado(a) Estadual',
+          siglaUf: 'PA',
+          municipio: null,
+          anoInicio: '1991',
+          anoFim: '1995',
+          siglaPartidoEleicao: 'PMDB',
+        },
+      ],
+    }),
+  );
+
+  success(
+    await runToolContract(getMemberTool, {
+      chamber: 'camara',
+      id: '209787',
+      sections: ['professions'],
+    }),
+    {
+      found: true,
+      member: {
+        sections: { professions: [{ name: 'Profissão não declarada', code: '887' }] },
+        section_coverage: [{ section: 'professions', status: 'ok' }],
+      },
+    },
+    ['Profissão não declarada', '887'],
+  );
+
+  success(
+    await runToolContract(getMemberTool, {
+      chamber: 'camara',
+      id: '74079',
+      sections: ['external_mandates'],
+    }),
+    {
+      found: true,
+      member: {
+        sections: {
+          external_mandates: [
+            { office: 'Vereador(a)', constituency: 'Belém, PA', from: '1989', to: '1991' },
+            { office: 'Deputado(a) Estadual', constituency: 'PA', from: '1991', to: '1995' },
+          ],
+        },
+        section_coverage: [{ section: 'external_mandates', status: 'ok' }],
+      },
+    },
+    ['Belém, PA', 'Deputado(a) Estadual', '"constituency" ` ` "PA"'],
+  );
+});
+
+it('drops all-null and all-blank placeholder rows across all six all-optional member sections while preserving populated rows', async () => {
+  const camaraPlaceholder = {
+    titulo: null,
+    entidade: null,
+    entidadeUF: null,
+    entidadePais: null,
+    anoInicio: null,
+    anoFim: null,
+  };
+  const url209787 = `${camara}/deputados/209787`;
+  const url74079 = `${camara}/deputados/74079`;
+  const urlSen = `${senado}/senador/22`;
+  const http = upstream(
+    route(url209787, { dados: { id: 209787, ultimoStatus: { ...deputy, id: 209787 } } }),
+    route(`${url209787}/ocupacoes`, { dados: [camaraPlaceholder] }),
+    route(url74079, { dados: { id: 74079, ultimoStatus: { ...deputy, id: 74079 } } }),
+    route(`${url74079}/ocupacoes`, {
+      dados: [
+        camaraPlaceholder,
+        {
+          titulo: '   ',
+          entidade: '',
+          entidadeUF: null,
+          entidadePais: null,
+          anoInicio: '   ',
+          anoFim: '\t',
+        },
+      ],
+    }),
+    route(`${url74079}/profissoes`, {
+      dados: [
+        { titulo: null, codTipoProfissao: null },
+        { titulo: '   ', codTipoProfissao: null },
+        { titulo: 'Advogado', codTipoProfissao: null },
+      ],
+    }),
+    route(`${url74079}/mandatosExternos`, {
+      dados: [
+        {
+          cargo: null,
+          municipio: null,
+          siglaUf: null,
+          siglaPartidoEleicao: null,
+          anoInicio: '  ',
+          anoFim: null,
+        },
+        {
+          cargo: null,
+          municipio: null,
+          siglaUf: 'PA',
+          siglaPartidoEleicao: null,
+          anoInicio: null,
+          anoFim: null,
+        },
+      ],
+    }),
+    route(`${url74079}/historico`, {
+      dados: [
+        {
+          idLegislatura: null,
+          nome: null,
+          siglaPartido: null,
+          siglaUf: null,
+          situacao: null,
+          dataHora: null,
+          data: null,
+        },
+        {
+          idLegislatura: null,
+          nome: null,
+          siglaPartido: null,
+          siglaUf: null,
+          situacao: 'Exercício',
+          dataHora: null,
+          data: null,
+        },
+      ],
+    }),
+    route(urlSen, { DetalheParlamentar: { Parlamentar: senateMember } }),
+    route(`${urlSen}/mandatos`, { MandatoParlamentar: { Parlamentar: { Mandatos: null } } }),
+    route(`${urlSen}/historicoAcademico`, {
+      HistoricoAcademicoParlamentar: { Parlamentar: { Codigo: '22', HistoricoAcademico: null } },
+    }),
+    route(`${senado}/senador/lista/atual`, {
+      ListaParlamentarEmExercicio: { Parlamentares: null },
+    }),
+    route(`${urlSen}/filiacoes`, {
+      FiliacaoParlamentar: {
+        Parlamentar: {
+          Filiacoes: {
+            Filiacao: [
+              {
+                Partido: { CodigoPartido: null, SiglaPartido: null, NomePartido: null },
+                DataFiliacao: null,
+                DataDesfiliacao: '   ',
+              },
+              {
+                Partido: { CodigoPartido: null, SiglaPartido: 'EX', NomePartido: null },
+                DataFiliacao: null,
+                DataDesfiliacao: null,
+              },
+            ],
+          },
+        },
+      },
+    }),
+    route(`${urlSen}/licencas`, {
+      LicencaParlamentar: {
+        Parlamentar: {
+          Licencas: {
+            Licenca: [
+              {
+                Codigo: null,
+                DescricaoTipoAfastamento: null,
+                SiglaTipoAfastamento: '  ',
+                DataInicio: null,
+                DataFim: null,
+                DataInicioPrevista: null,
+                DataFimPrevista: null,
+              },
+              {
+                Codigo: null,
+                DescricaoTipoAfastamento: null,
+                SiglaTipoAfastamento: null,
+                DataInicio: null,
+                DataFim: null,
+                DataInicioPrevista: '2025-05-01',
+                DataFimPrevista: null,
+              },
+            ],
+          },
+        },
+      },
+    }),
+  );
+
+  // Captured Câmara 209787 occupations: single all-null object -> [] with ok coverage, 2 upstream calls.
+  const occ209787 = await runToolContract(getMemberTool, {
+    chamber: 'camara',
+    id: '209787',
+    sections: ['occupations'],
+  });
+  const rendered209787 = success(
+    occ209787,
+    {
+      found: true,
+      member: {
+        sections: { occupations: [] },
+        section_coverage: [{ section: 'occupations', status: 'ok' }],
+      },
+    },
+    ['"occupations" ` ` []'],
+  );
+  expect(rendered209787).not.toContain('{}');
+  expect(http.calls).toHaveLength(2);
+
+  // Câmara 74079: all-null & whitespace-year placeholders dropped across all 4 Câmara sections.
+  const camara74079 = await runToolContract(getMemberTool, {
+    chamber: 'camara',
+    id: '74079',
+    sections: ['occupations', 'professions', 'external_mandates', 'history'],
+  });
+  const rendered74079 = success(
+    camara74079,
+    {
+      found: true,
+      member: {
+        sections: {
+          occupations: [],
+          professions: [{ name: 'Advogado' }],
+          external_mandates: [{ constituency: 'PA' }],
+          history: [{ status: 'Exercício' }],
+        },
+        section_coverage: [
+          { section: 'occupations', status: 'ok' },
+          { section: 'professions', status: 'ok' },
+          { section: 'external_mandates', status: 'ok' },
+          { section: 'history', status: 'ok' },
+        ],
+      },
+    },
+    ['"occupations" ` ` []', 'Advogado', '"constituency" ` ` "PA"', 'Exercício'],
+  );
+  expect(rendered74079).not.toContain('{}');
+
+  // Senado: all-null/blank placeholders dropped across party_history and leaves while partial rows survive.
+  const senado22 = await runToolContract(getMemberTool, {
+    chamber: 'senado',
+    id: '22',
+    sections: ['party_history', 'leaves'],
+  });
+  const renderedSen = success(
+    senado22,
+    {
+      found: true,
+      member: {
+        sections: {
+          party_history: [{ sigla: 'EX' }],
+          leaves: [{ planned_from: '2025-05-01' }],
+        },
+        section_coverage: expect.arrayContaining([
+          { section: 'party_history', status: 'ok' },
+          { section: 'leaves', status: 'ok' },
+        ]),
+      },
+    },
+    ['"sigla" ` ` "EX"', '2025-05-01'],
+  );
+  expect(renderedSen).not.toContain('{}');
+});

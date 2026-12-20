@@ -10,6 +10,7 @@ import {
   camaraBase,
   compareCode,
   decode,
+  decodeHtmlEntities,
   id,
   optionalId,
   optionalText,
@@ -114,6 +115,10 @@ const periodEnvelope = z.object({
   }),
 });
 
+function decodeOptionalText(value: string | null | undefined): string | undefined {
+  return value == null ? undefined : decodeHtmlEntities(value);
+}
+
 function senateSpeech(
   s: z.output<typeof pronunciation>,
   date: string,
@@ -135,8 +140,8 @@ function senateSpeech(
         }
       : undefined,
     speech_type: s.TipoUsoPalavra?.Descricao,
-    summary: s.TextoResumo ?? s.Resumo ?? undefined,
-    index_terms: s.Indexacao ?? undefined,
+    summary: decodeOptionalText(s.TextoResumo ?? s.Resumo),
+    index_terms: decodeOptionalText(s.Indexacao),
     speech_id: s.CodigoPronunciamento,
     speaker,
     text_url: s.UrlTexto ?? s.TextoIntegralTxt ?? s.TextoIntegral,
@@ -186,8 +191,8 @@ export async function speechList(
             chamber,
             date: s.dataHoraInicio,
             speech_type: s.tipoDiscurso,
-            summary: s.sumario ?? undefined,
-            index_terms: s.keywords ?? undefined,
+            summary: decodeOptionalText(s.sumario),
+            index_terms: decodeOptionalText(s.keywords),
             text_url: s.urlTexto,
             inline: s.transcricao ?? undefined,
             session:

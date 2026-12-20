@@ -370,6 +370,10 @@ async function deputyCommittees(
   return { committees };
 }
 
+function hasPopulatedField(row: Record<string, unknown>): boolean {
+  return Object.values(row).some((value) => value !== undefined);
+}
+
 async function deputySection(
   ctx: Context,
   signal: AbortSignal,
@@ -395,14 +399,16 @@ async function deputySection(
           }),
         };
       return {
-        history: rows.map((row) => ({
-          legislature: row.idLegislatura === undefined ? undefined : Number(row.idLegislatura),
-          name: row.nome,
-          party: row.siglaPartido,
-          state: row.siglaUf,
-          status: row.situacao,
-          date: row.dataHora ?? row.data,
-        })),
+        history: rows
+          .map((row) => ({
+            legislature: row.idLegislatura === undefined ? undefined : Number(row.idLegislatura),
+            name: row.nome,
+            party: row.siglaPartido,
+            state: row.siglaUf,
+            status: row.situacao,
+            date: row.dataHora ?? row.data,
+          }))
+          .filter(hasPopulatedField),
       };
     }
     case 'professions': {
@@ -412,7 +418,11 @@ async function deputySection(
         path,
         object({ titulo: optionalText, codTipoProfissao: optionalId }),
       );
-      return { professions: rows.map((row) => ({ name: row.titulo, code: row.codTipoProfissao })) };
+      return {
+        professions: rows
+          .map((row) => ({ name: row.titulo, code: row.codTipoProfissao }))
+          .filter(hasPopulatedField),
+      };
     }
     case 'occupations': {
       const rows = await deputyRows(
@@ -429,13 +439,15 @@ async function deputySection(
         }),
       );
       return {
-        occupations: rows.map((row) => ({
-          title: row.titulo,
-          entity: row.entidade,
-          place: [row.entidadeUF, row.entidadePais].filter(Boolean).join(', ') || undefined,
-          from: row.anoInicio,
-          to: row.anoFim,
-        })),
+        occupations: rows
+          .map((row) => ({
+            title: row.titulo,
+            entity: row.entidade,
+            place: [row.entidadeUF, row.entidadePais].filter(Boolean).join(', ') || undefined,
+            from: row.anoInicio,
+            to: row.anoFim,
+          }))
+          .filter(hasPopulatedField),
       };
     }
     case 'external_mandates': {
@@ -453,13 +465,15 @@ async function deputySection(
         }),
       );
       return {
-        external_mandates: rows.map((row) => ({
-          office: row.cargo,
-          constituency: [row.municipio, row.siglaUf].filter(Boolean).join(', ') || undefined,
-          party: row.siglaPartidoEleicao,
-          from: row.anoInicio,
-          to: row.anoFim,
-        })),
+        external_mandates: rows
+          .map((row) => ({
+            office: row.cargo,
+            constituency: [row.municipio, row.siglaUf].filter(Boolean).join(', ') || undefined,
+            party: row.siglaPartidoEleicao,
+            from: row.anoInicio,
+            to: row.anoFim,
+          }))
+          .filter(hasPopulatedField),
       };
     }
     default:
@@ -490,26 +504,30 @@ async function senatorSection(
     case 'party_history': {
       const rows = await cachedRead(ctx, signal, 'senado', path, affiliationRows);
       return {
-        party_history: rows.map((row) => ({
-          id: row.Partido.CodigoPartido,
-          sigla: row.Partido.SiglaPartido,
-          name: row.Partido.NomePartido,
-          from: row.DataFiliacao,
-          to: row.DataDesfiliacao,
-        })),
+        party_history: rows
+          .map((row) => ({
+            id: row.Partido.CodigoPartido,
+            sigla: row.Partido.SiglaPartido,
+            name: row.Partido.NomePartido,
+            from: row.DataFiliacao,
+            to: row.DataDesfiliacao,
+          }))
+          .filter(hasPopulatedField),
       };
     }
     case 'leaves': {
       const rows = await cachedRead(ctx, signal, 'senado', path, leaveRows);
       return {
-        leaves: rows.map((row) => ({
-          code: row.Codigo,
-          type: row.DescricaoTipoAfastamento ?? row.SiglaTipoAfastamento,
-          from: row.DataInicio,
-          to: row.DataFim,
-          planned_from: row.DataInicioPrevista,
-          planned_to: row.DataFimPrevista,
-        })),
+        leaves: rows
+          .map((row) => ({
+            code: row.Codigo,
+            type: row.DescricaoTipoAfastamento ?? row.SiglaTipoAfastamento,
+            from: row.DataInicio,
+            to: row.DataFim,
+            planned_from: row.DataInicioPrevista,
+            planned_to: row.DataFimPrevista,
+          }))
+          .filter(hasPopulatedField),
       };
     }
     default:

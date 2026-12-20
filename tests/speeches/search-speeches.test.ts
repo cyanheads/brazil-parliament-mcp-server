@@ -712,3 +712,300 @@ it.each([
   },
   0,
 );
+
+const camara209787Capture = {
+  dados: [
+    {
+      dataHoraInicio: '2025-12-10T03:48',
+      uriEvento: 'https://dadosabertos.camara.leg.br/api/v2/eventos/1?a=1&nbsp=2',
+      faseEvento: { titulo: 'Ordem do Dia' },
+      tipoDiscurso: 'PELA ORDEM',
+      urlTexto:
+        'https://imagem.camara.gov.br/dc_20b.asp?largura=&altura=&tipoForm=diarios&selCodColecaoCsv=D',
+      keywords: 'Orientação de bancada,Voto favorável\r\nCrítica,Esquerda política',
+      sumario: 'O Deputado orientou a bancada na votação da redação final.',
+      transcricao: 'O SR. DEPUTADO - A Oposição orienta o voto "sim".',
+    },
+    {
+      dataHoraInicio: '2025-12-10T02:16',
+      uriEvento: '',
+      faseEvento: { titulo: 'Ordem do Dia' },
+      tipoDiscurso: 'COMO LÍDER',
+      urlTexto:
+        'https://imagem.camara.gov.br/dc_20b.asp?largura=&altura=&tipoForm=diarios&txPagina=334',
+      keywords: 'Orientação de bancada,Substitutivo,Projeto de lei ordinária',
+      sumario:
+        'O Deputado orientou a bancada na votação do Substitutivo ao Projeto de Lei nº 2.162, de 2023, que dispõe sobre a dosimetria das penas. Em seguida,&nbsp;criticou partidos de esquerda por, segundo ele, não terem autoridade moral.',
+      transcricao: 'O SR. DEPUTADO - Sr. Presidente, Sras. e Srs. Deputados.',
+    },
+  ],
+};
+
+const senado519532Transcript =
+  '\u{00A0}\u{00A0}\u{00A0}\u{00A0}A SRA. PROFESSORA DORINHA SEABRA (Bloco Parlamentar Democracia/UNIÃO - TO. Pela ordem.) \u{2013} Pela ordem. Eu gostaria de solicitar que constasse na pauta da próxima semana.';
+
+it('preserves literal U+00A0 in Senado transcripts, query ampersands in URLs, and CRLF in index_terms', async () => {
+  fetchMock.mockImplementation(async (url) => {
+    if (
+      url.hostname === 'legis.senado.leg.br' &&
+      url.pathname === '/dadosabertos/senador/7090/discursos'
+    )
+      return Response.json({
+        DiscursosParlamentar: {
+          Parlamentar: {
+            IdentificacaoParlamentar: { CodigoParlamentar: '7090', NomeParlamentar: 'Dorinha' },
+            Pronunciamentos: {
+              Pronunciamento: {
+                CodigoPronunciamento: 519532,
+                DataPronunciamento: '2025-12-03',
+                UrlTexto: 'https://www25.senado.leg.br/web/atividade/pronunciamentos?a=1&b=2',
+              },
+            },
+          },
+        },
+      });
+    if (
+      url.hostname === 'legis.senado.leg.br' &&
+      url.pathname === '/dadosabertos/discurso/texto-integral/519532'
+    )
+      return new Response(senado519532Transcript);
+    throw new Error(`Unexpected route ${url.href}`);
+  });
+  const result = success(
+    await call({
+      chamber: 'senado',
+      member_id: '7090',
+      start_date: '2025-12-01',
+      end_date: '2025-12-10',
+      include_text: true,
+    }),
+  );
+  expect(result.data).toMatchObject({
+    items: [
+      {
+        speech_id: '519532',
+        text: senado519532Transcript,
+        text_url: 'https://www25.senado.leg.br/web/atividade/pronunciamentos?a=1&b=2',
+      },
+    ],
+  });
+  expect(result.text).toContain(JSON.stringify(senado519532Transcript));
+});
+
+it('decodes HTML entities in Câmara speech summaries, index_terms, and transcripts before contains and excerpts', async () => {
+  fetchMock.mockImplementation(async (url) => {
+    if (
+      url.hostname === 'dadosabertos.camara.leg.br' &&
+      url.pathname === '/api/v2/deputados/209787/discursos'
+    )
+      return Response.json(camara209787Capture, { headers: { 'x-total-count': '2' } });
+    throw new Error(`Unexpected route ${url.href}`);
+  });
+
+  const listed = success(
+    await call({
+      chamber: 'camara',
+      member_id: '209787',
+      start_date: '2025-12-10',
+      end_date: '2025-12-10',
+      limit: 5,
+    }),
+  );
+  expect(listed.data).toMatchObject({
+    total: 2,
+    items: [
+      {
+        index_terms: 'Orientação de bancada,Voto favorável\r\nCrítica,Esquerda política',
+        text_url:
+          'https://imagem.camara.gov.br/dc_20b.asp?largura=&altura=&tipoForm=diarios&selCodColecaoCsv=D',
+        session: {
+          source_url: 'https://dadosabertos.camara.leg.br/api/v2/eventos/1?a=1&nbsp=2',
+        },
+      },
+      {
+        summary: expect.stringContaining('Em seguida, criticou partidos'),
+      },
+    ],
+  });
+  const secondSummary = (listed.data as { items: Array<{ summary?: string }> }).items[1]?.summary;
+  expect(secondSummary).not.toContain('&nbsp;');
+  expect(listed.text).toContain('Em seguida, criticou partidos');
+  expect(listed.text).not.toContain('&nbsp;');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  const matched = success(
+    await call({
+      chamber: 'camara',
+      member_id: '209787',
+      start_date: '2025-12-10',
+      end_date: '2025-12-10',
+      contains: 'Em seguida, criticou partidos',
+    }),
+  );
+  expect(matched.data).toMatchObject({
+    total: 1,
+    items: [{ date: '2025-12-10T02:16', summary: expect.stringContaining('Em seguida, criticou') }],
+  });
+  expect(matched.text).toContain('Em seguida, criticou partidos');
+  // Served from projection cache without extra upstream calls.
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('decodes Câmara and Senado transcripts after the RTF guard and computes 480-code-point excerpts on decoded text', async () => {
+  // 475 'a' + '&nbsp;' (1 decoded code point, 6 raw) + 'bcde' = 480 decoded code points exactly.
+  const boundaryTranscript = `${'a'.repeat(475)}&nbsp;bcde`;
+  const longEntityTranscript = `${'x'.repeat(500)}&ldquo;A&ccedil;&atilde;o&nbsp;n&ordm;&#160;1&rdquo; &amp;nbsp; &foo; <b>tag</b> ${'y'.repeat(100)}`;
+  fetchMock.mockImplementation(async (url) => {
+    if (
+      url.hostname === 'dadosabertos.camara.leg.br' &&
+      url.pathname === '/api/v2/deputados/209788/discursos'
+    )
+      return Response.json(
+        {
+          dados: [
+            {
+              dataHoraInicio: '2025-12-10T10:00',
+              sumario: 'Resumo &mdash; &laquo;teste&raquo; &amp; fim',
+              keywords: 'A&ccedil;&atilde;o,Or&ccedil;amento',
+              transcricao: boundaryTranscript,
+            },
+            {
+              dataHoraInicio: '2025-12-10T09:00',
+              transcricao: longEntityTranscript,
+            },
+            {
+              dataHoraInicio: '2025-12-10T08:00',
+              transcricao: '{\\rtf1 &nbsp;raw rtf}',
+            },
+            {
+              dataHoraInicio: '2025-12-10T07:00',
+              transcricao: '&#123;\\rtf1 literal entity',
+            },
+          ],
+        },
+        { headers: { 'x-total-count': '4' } },
+      );
+    if (
+      url.hostname === 'legis.senado.leg.br' &&
+      url.pathname === '/dadosabertos/senador/7091/discursos'
+    )
+      return Response.json({
+        DiscursosParlamentar: {
+          Parlamentar: {
+            IdentificacaoParlamentar: { CodigoParlamentar: '7091', NomeParlamentar: 'Senador' },
+            Pronunciamentos: {
+              Pronunciamento: [
+                {
+                  CodigoPronunciamento: 9101,
+                  DataPronunciamento: '2025-12-03',
+                  TextoResumo: 'Debate&nbsp;sobre&nbsp;educa&ccedil;&atilde;o',
+                  Indexacao: 'Educa&ccedil;&atilde;o,Sa&uacute;de',
+                },
+                {
+                  CodigoPronunciamento: 9102,
+                  DataPronunciamento: '2025-12-02',
+                  Resumo: 'Fallback&nbsp;resumo',
+                },
+              ],
+            },
+          },
+        },
+      });
+    if (
+      url.hostname === 'legis.senado.leg.br' &&
+      url.pathname === '/dadosabertos/discurso/texto-integral/9101'
+    )
+      return new Response('\u{00A0}\u{00A0}Texto&nbsp;com&#xA0;entidade &ndash; fim.');
+    if (
+      url.hostname === 'legis.senado.leg.br' &&
+      url.pathname === '/dadosabertos/discurso/texto-integral/9102'
+    )
+      return new Response('{\\rtf1 &nbsp;senado rtf}');
+    throw new Error(`Unexpected route ${url.href}`);
+  });
+
+  const camaraAll = success(
+    await call({
+      chamber: 'camara',
+      member_id: '209788',
+      start_date: '2025-12-10',
+      end_date: '2025-12-10',
+      include_text: true,
+    }),
+  );
+  const expectedBoundary = `${'a'.repeat(475)} bcde`;
+  expect(camaraAll.data).toMatchObject({
+    items: [
+      {
+        summary: 'Resumo \u{2014} \u{00AB}teste\u{00BB} & fim',
+        index_terms: 'Ação,Orçamento',
+        excerpt: expectedBoundary,
+        excerpt_cut: false,
+        text: expectedBoundary,
+        text_status: 'available',
+      },
+      {
+        text: `${'x'.repeat(500)}\u{201C}Ação nº 1\u{201D} &nbsp; &foo; <b>tag</b> ${'y'.repeat(100)}`,
+        text_status: 'available',
+      },
+      {
+        text_status: 'unsupported_format',
+      },
+      {
+        text: '{\\rtf1 literal entity',
+        text_status: 'available',
+      },
+    ],
+  });
+  expect(camaraAll.text).toContain('Ação,Orçamento');
+  expect(camaraAll.text).toContain('&nbsp; &foo; <b>tag</b>');
+
+  const camaraContains = success(
+    await call({
+      chamber: 'camara',
+      member_id: '209788',
+      start_date: '2025-12-10',
+      end_date: '2025-12-10',
+      contains: 'ação nº 1',
+    }),
+  );
+  expect(camaraContains.data).toMatchObject({
+    items: [
+      {
+        date: '2025-12-10T09:00',
+        excerpt: expect.stringContaining('\u{201C}Ação nº 1\u{201D}'),
+        excerpt_cut: true,
+      },
+    ],
+  });
+
+  const senadoRes = success(
+    await call({
+      chamber: 'senado',
+      member_id: '7091',
+      start_date: '2025-12-01',
+      end_date: '2025-12-10',
+      include_text: true,
+    }),
+  );
+  expect(senadoRes.data).toMatchObject({
+    items: [
+      {
+        speech_id: '9101',
+        summary: 'Debate sobre educação',
+        index_terms: 'Educação,Saúde',
+        text: '\u{00A0}\u{00A0}Texto com entidade \u{2013} fim.',
+        text_status: 'available',
+      },
+      {
+        speech_id: '9102',
+        summary: 'Fallback resumo',
+        text_status: 'unsupported_format',
+      },
+    ],
+  });
+  expect(senadoRes.text).toContain('Debate sobre educação');
+  expect(senadoRes.text).toContain(
+    JSON.stringify('\u{00A0}\u{00A0}Texto com entidade \u{2013} fim.'),
+  );
+});

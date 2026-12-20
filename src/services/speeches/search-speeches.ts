@@ -6,7 +6,13 @@ import type { Context } from '@cyanheads/mcp-ts-core';
 import { validationError } from '@cyanheads/mcp-ts-core/errors';
 import { clampLimit, type Page } from '../../mcp-server/tools/shared/page.js';
 import { isNotFound, isTransient, senadoGet, startOperation } from '../parliament-client.js';
-import { brasiliaDay, fold, plusMonths, upstreamShapeError } from '../shared/parliament-wire.js';
+import {
+  brasiliaDay,
+  decodeHtmlEntities,
+  fold,
+  plusMonths,
+  upstreamShapeError,
+} from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import { type Speech, type SpeechRow, speechList } from './speech-list.js';
 
@@ -83,7 +89,7 @@ async function transcript(ctx: Context, s: Speech, signal: AbortSignal): Promise
   }
   if (!text) return { status: 'not_published' };
   if (/^\s*(?:\{\\rtf\d|e1xccnRm|e1xydG)/.test(text)) return { status: 'unsupported_format' };
-  return { status: 'available', text };
+  return { status: 'available', text: decodeHtmlEntities(text) };
 }
 
 const EXCERPT = 480;
