@@ -547,6 +547,82 @@ it.each([false, true])(
   },
 );
 
+it('pages distinct Senado assignments while retaining supplementary failure notices', async () => {
+  const url = `${senado}/senador/22`;
+  const rows = Array.from({ length: 227 }, (_, i) => ({
+    IdentificacaoComissao: { CodigoComissao: 2, SiglaComissao: 'EX' },
+    DescricaoParticipacao: `Role-${i}`,
+  }));
+  upstream(
+    route(url, { DetalheParlamentar: { Parlamentar: senateMember } }),
+    route(`${url}/comissoes`, {
+      MembroComissaoParlamentar: {
+        Parlamentar: {
+          MembroComissoes: { Comissao: [rows[0], ...rows] },
+        },
+      },
+    }),
+    route(`${senado}/senador/lista/atual`, {
+      ListaParlamentarEmExercicio: { Parlamentares: null },
+    }),
+    ...['mandatos', 'historicoAcademico', 'licencas'].map((path) =>
+      route(`${url}/${path}`, {}, { status: 404 }),
+    ),
+  );
+  const selector = getMemberTool.input.parse({
+    chamber: 'senado',
+    id: '22',
+    sections: ['committees', 'leaves'],
+  });
+  const first = await runToolContract(getMemberTool, selector);
+  success(first, { notice: expect.stringContaining('227') }, [
+    'list_offset=25',
+    '227',
+    'unavailable',
+    'Role-24',
+  ]);
+  expect(first.structuredContent).toHaveProperty('member.sections.committees.length', 25);
+  expect(first.structuredContent).not.toHaveProperty('has_more');
+  expect(wireText(first)).not.toContain('has_more');
+  const next = await runToolContract(getMemberTool, {
+    ...selector,
+    list_limit: 555,
+    list_offset: 25,
+  });
+  success(next, { notice: expect.stringContaining('list_offset=125') }, [
+    'capped at 100',
+    'list_offset=125',
+    'Role-25',
+    'Role-124',
+  ]);
+  success(next, { has_more: true }, ['has_more']);
+  const past = await runToolContract(getMemberTool, { ...selector, list_offset: 250 });
+  success(
+    past,
+    { member: { sections: { committees: [] } }, notice: expect.stringContaining('227') },
+    ['227', 'unavailable'],
+  );
+  expect(wireText(past)).not.toContain('list_offset=');
+  success(past, { has_more: false }, ['has_more']);
+});
+
+it('reports committee continuation only for explicitly paged requested sections', async () => {
+  const url = `${camara}/deputados/21`;
+  upstream(
+    route(url, { dados: { id: 21, ultimoStatus: deputy } }),
+    route(`${url}/orgaos`, {}, { status: 404 }),
+  );
+  const selector = { chamber: 'camara', id: '21', list_offset: 0 } as const;
+  const omitted = await runToolContract(getMemberTool, selector);
+  expect(omitted.structuredContent).not.toHaveProperty('has_more');
+  const unavailable = await runToolContract(getMemberTool, {
+    ...selector,
+    sections: ['committees'],
+  });
+  success(unavailable, { has_more: null }, ['has_more', 'unavailable']);
+  expect(wireText(unavailable)).not.toContain('total.');
+});
+
 it('resolves the member returned by search and projects historic Senado sections', async () => {
   const url = `${senado}/senador/22`;
   const http = upstream(

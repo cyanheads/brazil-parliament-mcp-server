@@ -11,7 +11,7 @@ import { attribution, sourceCredit } from '../shared/source-credit.js';
 export const searchVotesTool = tool('brparl_search_votes', {
   title: 'Search Brazilian Votes',
   description:
-    'Find votes by date range, bill identifier, parliamentary body (plenary, committees for all Senado committee votes on a bill, Câmara numeric body ID, or Senado committee abbreviation such as CCJ), or participating senator. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
+    'Find votes by date range, bill identifier, parliamentary body (plenary, committees for all Senado committee votes on a bill, Câmara numeric body ID, or Senado committee abbreviation such as CCJ), or participating senator. Câmara date searches use the vote date and order each date segment by latest registration, with missing times last. Symbolic approvals may appear only in bill history. Pass the returned chamber and ID to brparl_get_vote for the paged member roll and leadership orientations. Pass next_offset as offset with the same filters to continue the roll.',
   annotations: {
     readOnlyHint: true,
     idempotentHint: true,
@@ -32,7 +32,7 @@ export const searchVotesTool = tool('brparl_search_votes', {
       .string()
       .optional()
       .describe(
-        'Bill citation such as PL 2338/2023 or PL2338/2023, or a camara: selector from bill search. Use a space after a type containing digits. Includes associated procedure votes.',
+        'Bill citation such as PL 2338/2023 or PL2338/2023, or a camara: selector from bill search. MP means MPV. Use a space after a type containing digits. Includes associated procedure votes.',
       ),
     body: z
       .string()

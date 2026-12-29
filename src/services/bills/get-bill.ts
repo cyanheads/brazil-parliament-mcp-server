@@ -3,7 +3,8 @@
  * @module services/bills/get-bill
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
-import { clampLimit } from '../../mcp-server/tools/shared/page.js';
+import { validationError } from '@cyanheads/mcp-ts-core/errors';
+import { clampLimit, listPage } from '../../mcp-server/tools/shared/page.js';
 import {
   camaraGet,
   isNotFound,
@@ -247,16 +248,54 @@ async function senateStage(
   };
 }
 
-/** Resolve the bill and return the selected history page for each stage. */
+/** The cache retains the full source projection. Only filtered Câmara results expose detail. */
+function selectRelated(stage: BillStage, type: string | undefined, notices: string[]) {
+  const rows = stage.related_bills;
+  if (!rows || stage.section_coverage.related_bills.status !== 'ok') return;
+  let matches = type ? rows.filter((row) => row.type === type) : rows;
+  if (type && !matches.length) {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const key = row.type ?? 'type unavailable';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const available = [...counts].map(([key, n]) => `${key} (${n})`).join(', ');
+    notices.push(
+      available
+        ? `${stage.chamber} ${stage.identifier}: no matching related type. Available: ${available}.`
+        : `${stage.chamber} ${stage.identifier}: no related bills published.`,
+    );
+  }
+  if (stage.chamber === 'senado') {
+    matches = distinctRows(matches.map(({ type: _type, ...row }) => row));
+  } else if (!type) {
+    matches = distinctRows(
+      matches.map(({ id, identifier, type, source_url }) => ({ id, identifier, type, source_url })),
+    );
+  }
+  stage.related_bills = matches;
+  stage.section_coverage.related_bills.total = matches.length;
+}
+
+/** Resolve the bill and return independent history and supplementary pages for each stage. */
 export async function getBill(
   ctx: Context,
   input: BillSelector & {
     history_limit?: number | undefined;
     history_offset: number;
+    list_limit?: number | undefined;
+    list_offset?: number | undefined;
+    related_type?: string | undefined;
     include_related: boolean;
     include_rapporteurs: boolean;
   },
 ) {
+  const relatedType = input.related_type?.trim().toUpperCase() || undefined;
+  if (relatedType && !input.include_related) {
+    throw validationError('related_type requires related bills in brparl_get_bill.', {
+      reason: 'related_type_conflict',
+    });
+  }
   const signal = startOperation(ctx);
   const { limit, notice } = clampLimit(input.history_limit, 10, 100);
   const resolved = await resolveBill(ctx, input, signal);
@@ -284,6 +323,31 @@ export async function getBill(
   ]);
   const stages = [camaraResult, senateResult].filter((stage) => stage !== undefined);
   if (first === 'senado') stages.reverse();
+  const lists = listPage(input);
+  const notices: string[] = [];
+  if (notice) notices.push(`history_limit: ${notice}`);
+  if (lists.notice) notices.push(lists.notice);
+  let hasMore = stages.some((stage) => stage.next_history_offset !== null);
+  let unknown = stages.some((stage) => stage.history_total === null);
+  for (const stage of stages) {
+    selectRelated(stage, relatedType, notices);
+    for (const key of ['authors', 'related_bills', 'attached_bills'] as const) {
+      const rows = stage[key];
+      if (!rows) continue;
+      if (stage.section_coverage[key].status === 'unavailable') unknown = true;
+      if (rows.length > lists.end) {
+        hasMore = true;
+        notices.push(
+          `${stage.chamber} ${stage.identifier} ${key}: continue with list_offset=${lists.end}.`,
+        );
+      }
+    }
+    stage.authors = stage.authors.slice(lists.start, lists.end);
+    if (stage.related_bills)
+      stage.related_bills = stage.related_bills.slice(lists.start, lists.end);
+    if (stage.attached_bills)
+      stage.attached_bills = stage.attached_bills.slice(lists.start, lists.end);
+  }
   const disposition =
     camaraResult?.last_chamber_step &&
     senateResult &&
@@ -318,6 +382,7 @@ export async function getBill(
       : resolved.exactCamaraSelector
         ? 'Check the exact Câmara identifier in brparl_search_bills and use the returned identifier.'
         : missGuidance,
-    notice,
+    notice: notices.join(' '),
+    has_more: hasMore || (unknown ? null : false),
   };
 }

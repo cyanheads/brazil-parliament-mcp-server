@@ -58,9 +58,10 @@ export type BillIdentifier = BillNumber & { type: string; year: number; canonica
 
 const billTypePattern = /^[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}][\p{L}\p{N}-]*)*$/u;
 
-/** Normalize a published document type sigla, including dotted codes. */
-export function parseBillType(value: string): string | undefined {
+/** Normalize dotted codes and resolve aliases only in caller-supplied selectors. */
+export function parseBillType(value: string, origin: 'caller' | 'source'): string | undefined {
   const type = value.trim().toUpperCase();
+  if (origin === 'caller' && type === 'MP') return 'MPV';
   return billTypePattern.test(type) ? type : undefined;
 }
 
@@ -95,8 +96,20 @@ export function parseBillNumber(value: string): BillNumber | undefined {
   return { number, ...(reissue && { reissue }) };
 }
 
-/** Parse caller identifiers or a source identifier with a published stage suffix. */
+/** Parse official tuples, optionally allowing a published stage suffix. */
 export function parseBillIdentifier(value: string, source = false): BillIdentifier | undefined {
+  return readIdentifier(value, source ? 'label' : 'tuple');
+}
+
+/** Resolve caller abbreviations before matching records or constructing vote URLs. */
+export function parseRequestedBillIdentifier(value: string): BillIdentifier | undefined {
+  return readIdentifier(value, 'caller');
+}
+
+function readIdentifier(
+  value: string,
+  origin: 'caller' | 'label' | 'tuple',
+): BillIdentifier | undefined {
   // Without whitespace, the first ASCII digit starts the number. Digit-bearing siglas require a separator.
   const match =
     /^(?:(Projeto\s+de\s+Lei|\S+)\s+(?:(?:n[º°]|n\.º|no\.)\s*)?|(\p{L}+(?:[.-]\p{L}+)*)(?=[0-9]))([0-9.]+(?:\s*-\s*[0-9]+)?)(?:\s*\/\s*|\s*,\s*de\s+)([0-9]{4})(.*)$/iu.exec(
@@ -104,9 +117,11 @@ export function parseBillIdentifier(value: string, source = false): BillIdentifi
     );
   if (!match) return;
   const [, spacedType, compactType, billNumber, yearText, suffix] = match;
-  if (suffix && (!source || !/^\s+(?:\(|-)/.test(suffix))) return;
+  if (suffix && (origin !== 'label' || !/^\s+(?:\(|-)/.test(suffix))) return;
   const sigla = spacedType ?? compactType ?? '';
-  const type = /^projeto\s+de\s+lei$/i.test(sigla) ? 'PL' : parseBillType(sigla);
+  const type = /^projeto\s+de\s+lei$/i.test(sigla)
+    ? 'PL'
+    : parseBillType(sigla, origin === 'caller' ? 'caller' : 'source');
   const number = parseBillNumber(billNumber ?? '');
   const year = Number(yearText);
   if (!type || !number || year < 1000) return;
@@ -164,7 +179,7 @@ export function camaraBill(raw: z.infer<typeof camaraListRow>): BillRow {
   const tuple = yearZero
     ? undefined
     : parseBillIdentifier(`${raw.siglaTipo ?? ''} ${raw.numero ?? ''}/${raw.ano ?? ''}`, true);
-  const type = yearZero ? parseBillType(raw.siglaTipo ?? '') : tuple?.type;
+  const type = yearZero ? parseBillType(raw.siglaTipo ?? '', 'source') : tuple?.type;
   const identifier = yearZero && raw.id ? `camara:${raw.id}` : tuple?.canonical;
   if (!raw.id || !type || !identifier)
     throw upstreamShapeError('Câmara returned a proposition without a usable identifier.');

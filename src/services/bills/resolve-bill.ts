@@ -24,6 +24,7 @@ import {
   decode,
   parseBillIdentifier,
   parseCamaraBillId,
+  parseRequestedBillIdentifier,
   positiveId,
   senadoBill,
   senadoListRow,
@@ -245,7 +246,7 @@ export async function resolveBill(
   const camaraId = requested ? parseCamaraBillId(requested) : undefined;
   const id = camaraId ?? positiveId(idText);
   const explicit = camaraId ? 'camara' : selector.chamber;
-  const parsed = requested ? parseBillIdentifier(requested) : undefined;
+  const parsed = requested ? parseRequestedBillIdentifier(requested) : undefined;
   const selectorConflict = requested ? Boolean(selector.chamber || idText) : !explicit || !id;
   if (selectorConflict) {
     throw validationError(

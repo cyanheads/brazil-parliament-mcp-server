@@ -14,8 +14,8 @@ import {
 } from '../../mcp-server/tools/shared/page.js';
 import {
   compareBillIds,
-  parseBillIdentifier,
   parseCamaraBillId,
+  parseRequestedBillIdentifier,
   positiveId,
 } from '../bills/bill-record.js';
 import { resolveBill } from '../bills/resolve-bill.js';
@@ -72,7 +72,7 @@ export async function searchVotes(ctx: Context, input: VoteSearch): Promise<Page
   const end = input.end_date?.trim() || undefined;
   const billText = input.bill?.trim();
   const camaraBillId = billText ? parseCamaraBillId(billText) : undefined;
-  const billTuple = billText && !camaraBillId ? parseBillIdentifier(billText) : undefined;
+  const billTuple = billText && !camaraBillId ? parseRequestedBillIdentifier(billText) : undefined;
   const bill = camaraBillId ? `camara:${camaraBillId}` : billTuple?.canonical;
   const bodyText = input.body?.trim();
   const bodyLower = bodyText?.toLowerCase();

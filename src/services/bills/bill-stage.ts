@@ -53,6 +53,18 @@ const relatedSchema = z
     id: z.string().optional().describe('Published ID for the related record.'),
     identifier: z.string().optional().describe('Published bill identifier.'),
     type: z.string().optional().describe('Published legislative document type abbreviation.'),
+    number: z
+      .string()
+      .optional()
+      .describe('Published Câmara document number when filtering by related_type.'),
+    summary: z
+      .string()
+      .optional()
+      .describe('Original Câmara ementa when filtering by related_type.'),
+    presented_on: z
+      .string()
+      .optional()
+      .describe('Published Câmara presentation date or timestamp when filtering by related_type.'),
     relation: z
       .string()
       .optional()
@@ -96,7 +108,7 @@ export const stageSchema = billRowSchema
   .extend({
     explanation: z.string().optional().describe('Published expanded explanation.'),
     keywords: z.string().optional().describe('Original indexing terms.'),
-    authors: z.array(authorSchema).describe('Published authors in source order.'),
+    authors: z.array(authorSchema).describe('Page of distinct authors in source order.'),
     regime: z.string().optional().describe('Published procedural regime.'),
     appreciation: z
       .string()
@@ -107,11 +119,11 @@ export const stageSchema = billRowSchema
     related_bills: z
       .array(relatedSchema)
       .optional()
-      .describe('Related bills identified by the source, omitted when not requested.'),
+      .describe('Page of matching related bills in source order, omitted when not requested.'),
     attached_bills: z
       .array(relatedSchema)
       .optional()
-      .describe('Bill attachments with an explicit relation, omitted when not requested.'),
+      .describe('Page of attachments with an explicit relation, omitted when not requested.'),
     rapporteurs: z
       .array(rapporteurSchema)
       .optional()
@@ -137,7 +149,9 @@ export const stageSchema = billRowSchema
     section_coverage: z
       .object({
         authors: sectionSchema.describe('Author coverage.'),
-        related_bills: sectionSchema.describe('Related bills coverage.'),
+        related_bills: sectionSchema.describe(
+          'Coverage and distinct matching count before list paging.',
+        ),
         attached_bills: sectionSchema.describe('Machine-readable attachment coverage.'),
         history: sectionSchema.describe('Recorded steps coverage.'),
         rapporteurs: sectionSchema
@@ -203,7 +217,15 @@ export function camaraAuthor(raw: z.infer<typeof camaraAuthorSchema>): BillAutho
 /** Project an explicitly related Câmara bill without assigning an undocumented relation. */
 export function camaraRelated(raw: z.infer<typeof camaraListRow>): RelatedBill {
   const row = camaraBill(raw);
-  return { id: row.id, identifier: row.identifier, type: row.type, source_url: row.source_url };
+  return {
+    id: row.id,
+    identifier: row.identifier,
+    type: row.type,
+    source_url: row.source_url,
+    ...(raw.numero && { number: raw.numero }),
+    ...(row.summary && { summary: row.summary }),
+    ...(row.presented_on && { presented_on: row.presented_on }),
+  };
 }
 
 /** Project a Câmara procedural step. */
@@ -383,7 +405,7 @@ export function camaraAttachment(url: string | undefined): RelatedBill[] {
   return url ? [{ id: idFromUrl(url), relation: 'attached_to', source_url: url }] : [];
 }
 
-/** Project Senado's published authors, relationships and steps, each distinct row once. */
+/** Retain the source sigla for filtering even on rows with an incomplete citation. */
 export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
   const authors = raw.documento?.autoria?.map(
     (author): BillAuthor => ({
@@ -399,6 +421,7 @@ export function senadoSections(raw: SenadoDetail, includeRelated: boolean) {
     ? raw.processosRelacionados?.map(
         (row): RelatedBill => ({
           id: row.idOutroProcesso,
+          type: row.sigla?.trim().toUpperCase(),
           identifier: relatedLabel(row),
           relation: row.tipoRelacao,
           source_url: row.url,

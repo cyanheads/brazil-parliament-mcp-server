@@ -33,6 +33,7 @@ function deputyVote(id: string, date: string, body = 180) {
   return {
     id,
     data: date,
+    dataHoraRegistro: `${date}T12:00:00`,
     idOrgao: body,
     siglaOrgao: body === 180 ? 'PLEN' : 'CT',
     aprovacao: null,
@@ -132,7 +133,7 @@ it('counts and pages Câmara year segments newest first across the source page b
     dataFim: '2042-01-03',
     idOrgao: '180',
     itens: '100',
-    ordenarPor: 'data',
+    ordenarPor: 'dataHoraRegistro',
     ordem: 'desc',
   };
   const previous = { ...recent, dataInicio: '2041-12-31', dataFim: '2042-01-01' };
@@ -448,7 +449,7 @@ it('queries Câmara through the next calendar day and skips leading next-day row
     dataInicio: '2025-10-23',
     dataFim: '2025-10-24',
     itens: '100',
-    ordenarPor: 'data',
+    ordenarPor: 'dataHoraRegistro',
     ordem: 'desc',
     pagina: '1',
   };
@@ -467,7 +468,7 @@ it('queries Câmara through the next calendar day and skips leading next-day row
       total: 5,
       next_offset: 2,
       items: [
-        { id: '2574550-2', date: '2025-10-23' },
+        { id: '2574552-2', date: '2025-10-23' },
         { id: '2574551-2', date: '2025-10-23' },
       ],
       coverage: [
@@ -479,7 +480,7 @@ it('queries Câmara through the next calendar day and skips leading next-day row
         },
       ],
     },
-    ['2574550-2', '2574551-2', '"total" ` ` 5'],
+    ['2574552-2', '2574551-2', '"total" ` ` 5'],
   );
   expect(wireText(first)).not.toContain('2025-10-24');
   expect(http.calls).toHaveLength(1);
@@ -497,8 +498,8 @@ it('queries Câmara through the next calendar day and skips leading next-day row
       total: 5,
       next_offset: null,
       items: [
-        { id: '2462204-49', date: '2025-10-23' },
         { id: '2462204-52', date: '2025-10-23' },
+        { id: '2462204-49', date: '2025-10-23' },
       ],
     },
     ['2462204-49', '2462204-52', '"next_offset" ` ` null'],
@@ -510,7 +511,7 @@ it('skips an entire first page of next-day Câmara rows without refetching loade
     dataInicio: '2042-01-02',
     dataFim: '2042-01-03',
     itens: '100',
-    ordenarPor: 'data',
+    ordenarPor: 'dataHoraRegistro',
     ordem: 'desc',
   };
   const http = upstream(
@@ -526,7 +527,7 @@ it('skips an entire first page of next-day Câmara rows without refetching loade
       c,
       {
         dados: [
-          deputyVote('900-101', '2042-01-03'),
+          { ...deputyVote('900-101', '2042-01-03'), dataHoraRegistro: '2042-01-03T11:00:00' },
           deputyVote('800-2', '2042-01-02'),
           deputyVote('800-1', '2042-01-02'),
         ],
@@ -556,7 +557,7 @@ it('skips an entire first page of next-day Câmara rows without refetching loade
 });
 
 it('splits long intra-year Câmara windows so adding nextDay stays within the 3-month ceiling', async () => {
-  const base = { itens: '100', ordenarPor: 'data', ordem: 'desc', pagina: '1' };
+  const base = { itens: '100', ordenarPor: 'dataHoraRegistro', ordem: 'desc', pagina: '1' };
   const http = upstream(
     route(
       c,

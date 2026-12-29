@@ -21,7 +21,12 @@ export const searchBillsTool = tool('brparl_search_bills', {
       .enum(['camara', 'senado', 'both'])
       .default('both')
       .describe('Select Câmara, Senado, or both chambers.'),
-    type: z.string().optional().describe('Bill type abbreviation such as PL, PEC, or PLP.'),
+    type: z
+      .string()
+      .optional()
+      .describe(
+        'Bill type abbreviation such as PL, PEC, or PLP. MP means MPV (Medida Provisória).',
+      ),
     number: z
       .string()
       .optional()
@@ -37,7 +42,9 @@ export const searchBillsTool = tool('brparl_search_bills', {
     keywords: z
       .string()
       .optional()
-      .describe('Portuguese keywords describing the bill. Double-quote characters are ignored.'),
+      .describe(
+        'Portuguese index terms. Câmara matches phrases in order. Try singular and plural alternatives separated by commas, such as rede social, redes sociais. Senado searches the first 10 distinct alternatives separately and keeps commas between digits together. Câmara splits even 1,5. Double-quote characters are ignored.',
+      ),
     author: z
       .string()
       .optional()
@@ -151,7 +158,7 @@ export const searchBillsTool = tool('brparl_search_bills', {
     {
       reason: 'keywords_empty',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'The keywords filter contains only double-quote characters and whitespace.',
+      when: 'The keywords filter contains only commas, double-quote characters and whitespace.',
       recovery:
         'Pass Portuguese keywords without double quotes, or omit keywords to broaden the search.',
       thrownBy: 'service',

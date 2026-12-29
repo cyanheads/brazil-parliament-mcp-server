@@ -608,6 +608,240 @@ it('omits relationship lists on later history pages without losing chamber alias
 
 const relatedKeys = ['id', 'identifier', 'type', 'relation', 'source_url'];
 
+it.each([true, false])('isolates cached related detail with filtered first = %s', async (first) => {
+  const id = first ? 82123 : 82124;
+  const bill = { id, siglaTipo: 'EMP', numero: 1, ano: 0 };
+  const related = {
+    id: 101,
+    siglaTipo: 'SBT',
+    numero: 3,
+    ano: '0',
+    ementa: 'Texto A',
+    dataApresentacao: '2024-01-01T11:41',
+  };
+  const rows = [
+    { ...related, id: 102, siglaTipo: 'SBT-A' },
+    related,
+    related,
+    { ...related, ementa: 'Texto B' },
+    { id: 103, siglaTipo: 'SBT', numero: 4, ano: 2024, ementa: ' ' },
+  ];
+  const http = upstream(
+    route(`${c}/${id}`, { dados: { ...bill, uriPropPrincipal: `${c}/177` } }),
+    route(`${c}/${id}/autores`, { dados: [{ nome: 'Autora' }] }),
+    route(`${c}/${id}/tramitacoes`, { dados: [] }),
+    {
+      match: `${c}/${id}/relacionadas`,
+      respond: Response.json(
+        { dados: rows },
+        { headers: { 'x-total-count': '5', 'cache-control': 'max-age=300' } },
+      ),
+    },
+  );
+  const selector = { identifier: `camara:${id}` };
+  for (const filtered of [first, !first]) {
+    const result = await runToolContract(getBillTool, {
+      ...selector,
+      related_type: filtered ? ' sBt ' : '  ',
+    });
+    const stage = stageOf(result);
+    expect(stage.attached_bills?.[0]?.id).toBe('177');
+    expect(stage.section_coverage.related_bills).toEqual({ status: 'ok', total: 3 });
+    if (filtered) {
+      expect(stage.related_bills).toMatchObject([
+        {
+          identifier: 'camara:101',
+          number: '3',
+          summary: 'Texto A',
+          presented_on: '2024-01-01T11:41',
+          source_url: `${c}/101`,
+        },
+        { identifier: 'camara:101', summary: 'Texto B' },
+        { identifier: 'SBT 4/2024', number: '4' },
+      ]);
+      expect(stage.related_bills?.[2]).not.toHaveProperty('summary');
+      expect(wireText(result)).toContain('Texto B');
+      expect(wireText(result)).not.toContain('SBT-A');
+    } else {
+      expect(stage.related_bills?.map((row) => row.id)).toEqual(['102', '101', '103']);
+      for (const row of stage.related_bills ?? [])
+        expect(relatedKeys).toEqual(expect.arrayContaining(Object.keys(row)));
+      expect(wireText(result)).not.toContain('Texto A');
+    }
+  }
+  const last = await runToolContract(getBillTool, {
+    ...selector,
+    related_type: 'SBT',
+    list_offset: 2,
+  });
+  success(
+    last,
+    { has_more: false, stages: [{ related_bills: [{ id: '103' }], attached_bills: [] }] },
+    ['SBT 4/2024'],
+  );
+  const empty = await runToolContract(getBillTool, {
+    ...selector,
+    related_type: 'SBT',
+    list_offset: 3,
+  });
+  expect(empty.structuredContent).not.toHaveProperty('notice');
+  expect(stageOf(empty).section_coverage.related_bills.total).toBe(3);
+  const miss = await runToolContract(getBillTool, { ...selector, related_type: 'DTQ' });
+  success(
+    miss,
+    {
+      notice: expect.stringContaining('SBT (3)'),
+      stages: [{ related_bills: [], section_coverage: { related_bills: { total: 0 } } }],
+    },
+    ['SBT (3)', 'SBT-A (1)'],
+  );
+  expect(http.calls.filter(({ request }) => request.url.endsWith('/relacionadas'))).toHaveLength(1);
+});
+
+it('pages distinct Senado lists independently of history and matches even sparse siglas', async () => {
+  const rows = Array.from({ length: 1001 }, (_, i) => ({ idOutroProcesso: i + 1, sigla: 'RQS' }));
+  upstream(
+    route(`${s}/8441243`, {
+      ...pl2338,
+      processosRelacionados: [{ idOutroProcesso: 9876 }, ...rows, ...rows],
+      documento: { autoria: rows.map((row) => ({ autor: String(row.idOutroProcesso) })) },
+      apensadoA: pl2338Attachments,
+      autuacoes: [{ informesLegislativos: pl2338Informes }],
+    }),
+    pl2338CamaraMiss,
+  );
+  const selector = { chamber: 'senado', id: '8441243', related_type: ' rqs ' } as const;
+  const first = await runToolContract(getBillTool, selector);
+  success(first, { has_more: true, notice: expect.stringContaining('list_offset=25') }, [
+    'senado',
+    'authors',
+    'related_bills',
+    'list_offset=25',
+  ]);
+  expect(stageOf(first).related_bills).toHaveLength(25);
+  expect(stageOf(first).authors).toHaveLength(25);
+  expect(stageOf(first).related_bills?.[0]).toEqual({ id: '1' });
+  expect(stageOf(first).section_coverage.related_bills.total).toBe(1001);
+  const capped = await runToolContract(getBillTool, {
+    ...selector,
+    list_limit: 110,
+    history_limit: 102,
+    list_offset: 900,
+  });
+  expect(stageOf(capped).authors).toHaveLength(100);
+  expect(stageOf(capped).related_bills?.[99]?.id).toBe('1000');
+  success(capped, { has_more: true }, ['capped at 100', '110', '102', 'list_offset=1000']);
+  const last = await runToolContract(getBillTool, { ...selector, list_offset: 1000 });
+  success(
+    last,
+    {
+      has_more: false,
+      stages: [
+        { authors: [{ name: '1001' }], related_bills: [{ id: '1001' }], attached_bills: [] },
+      ],
+    },
+    ['1001'],
+  );
+  const middle = await runToolContract(getBillTool, {
+    ...selector,
+    list_offset: 1,
+    list_limit: 1,
+    history_limit: 1,
+  });
+  success(
+    middle,
+    {
+      has_more: true,
+      stages: [{ next_history_offset: 1, section_coverage: { attached_bills: { total: 3 } } }],
+    },
+    ['attached_bills', 'list_offset=2'],
+  );
+  expect(stageOf(middle).attached_bills).toMatchObject([
+    { relation: 'Tramitação conjunta (2024-02-21 to 2024-06-26)' },
+  ]);
+});
+
+it('distinguishes failed related reads from zero matches and known continuations', async () => {
+  upstream(
+    route(`${c}/31`, { dados: deputyBill }),
+    route(s, []),
+    route(`${c}/31/autores`, { dados: [{ nome: 'A' }, { nome: 'B' }] }),
+    route(`${c}/31/tramitacoes`, { dados: [] }),
+    route(`${c}/31/relacionadas`, { dados: [] }, { status: 404 }),
+  );
+  const input = { chamber: 'camara', id: '31', related_type: 'REQ', list_limit: 1 } as const;
+  const first = await runToolContract(getBillTool, input);
+  success(first, { has_more: true }, ['list_offset=1']);
+  const last = await runToolContract(getBillTool, { ...input, list_offset: 1 });
+  success(
+    last,
+    {
+      has_more: null,
+      stages: [{ section_coverage: { related_bills: { status: 'unavailable', total: null } } }],
+    },
+    ['unavailable'],
+  );
+  expect(last.structuredContent).not.toHaveProperty('notice');
+  const omitted = await runToolContract(getBillTool, {
+    ...input,
+    related_type: ' ',
+    include_related: false,
+    list_offset: 1,
+  });
+  success(omitted, { has_more: false }, ['not_requested']);
+});
+
+it('rejects conflicting related filters and invalid list bounds before requesting a bill', async () => {
+  const http = upstream();
+  const selector = { identifier: 'PL 8/2024' };
+  const conflict = await runToolContract(getBillTool, {
+    ...selector,
+    related_type: 'RQS',
+    include_related: false,
+  });
+  const hint = 'Remove related_type or set include_related to true.';
+  expect(conflict.structuredContent).toMatchObject({
+    error: { code: -32007, data: { reason: 'related_type_conflict', recovery: { hint } } },
+  });
+  expect(wireText(conflict)).toContain(hint);
+  expect(wireText(conflict)).toContain('related_type_conflict');
+  for (const bounds of [
+    { list_limit: 0 },
+    { list_offset: -1 },
+    { list_limit: 1.5 },
+    { list_offset: 1.5 },
+  ]) {
+    const invalid = await runToolContract(getBillTool, { ...selector, ...bounds });
+    expect(invalid.structuredContent).toMatchObject({ error: { code: -32602 } });
+  }
+  expect(http.calls).toHaveLength(0);
+});
+
+it('keeps sparse Senado links and unknown unpublished totals without inferred citations', async () => {
+  upstream(
+    route(`${s}/51`, {
+      ...senateBill,
+      processosRelacionados: [{ idOutroProcesso: 72, sigla: 'RQS' }, { idOutroProcesso: 73 }],
+    }),
+    route(c, { dados: [] }, { total: 0 }),
+  );
+  const result = await runToolContract(getBillTool, { chamber: 'senado', id: '51' });
+  success(
+    result,
+    {
+      has_more: null,
+      stages: [
+        {
+          related_bills: [{ id: '72' }, { id: '73' }],
+          section_coverage: { attached_bills: { status: 'not_published', total: null } },
+        },
+      ],
+    },
+    ['72', '73', 'not_published'],
+  );
+  expect(wireText(result)).not.toContain('RQS');
+});
+
 function stageOf(result: Awaited<ReturnType<typeof runToolContract>>, index = 0) {
   const stage = getBillTool.output.parse(result.structuredContent).stages[index];
   if (!stage) throw new Error(`Missing stage ${index}: ${wireText(result)}`);

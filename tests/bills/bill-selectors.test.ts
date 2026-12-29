@@ -783,10 +783,11 @@ it.each([
   { field: 'author', value: '\u{201C}\u{201D}', reason: 'author_empty' },
   { field: 'author', value: '"  "', reason: 'author_empty' },
   { field: 'keywords', value: '""', reason: 'keywords_empty' },
+  { field: 'keywords', value: ' , «», ', reason: 'keywords_empty' },
   { field: 'keywords', value: '\u{201C}\u{201D}', reason: 'keywords_empty' },
   { field: 'keywords', value: ' \u{00AB} \u{00BB} ', reason: 'keywords_empty' },
 ] as const)(
-  'rejects quote-only $field ($value) with $reason and zero upstream requests across chambers',
+  'rejects empty $field ($value) with $reason and zero upstream requests across chambers',
   async ({ field, value, reason }) => {
     const mock = upstream(route(propositions, { dados: [] }, { total: 0 }), route(processes, []));
     for (const chamber of ['camara', 'senado', 'both'] as const) {

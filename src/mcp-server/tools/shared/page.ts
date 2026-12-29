@@ -31,6 +31,34 @@ const offsetSchema = z.int().nonnegative();
 const limitSchema = z.int().positive();
 const totalSchema = z.int().nonnegative().nullable();
 
+/** Page the selected detail lists separately from history and top-level search results. */
+export function listInputs(lists: string) {
+  return {
+    list_limit: limitSchema
+      .optional()
+      .describe(`Maximum rows per list for ${lists}. Defaults to 25 and caps at 100.`),
+    list_offset: offsetSchema
+      .optional()
+      .describe(
+        'Zero-based offset applied independently to each list. Defaults to 0. Follow the next list_offset in the notice.',
+      ),
+  };
+}
+
+/** Return consistent slice bounds and a named cap notice for detail lists. */
+export function listPage(input: {
+  list_limit?: number | undefined;
+  list_offset?: number | undefined;
+}) {
+  const { limit, notice } = clampLimit(input.list_limit, 25, 100);
+  const start = input.list_offset ?? 0;
+  return {
+    start,
+    end: start + limit,
+    notice: notice && `list_limit: ${notice}`,
+  };
+}
+
 /** Search coordinates accepted by every offset-paged tool. */
 export const pageInputs = {
   offset: offsetSchema.default(0).describe('Zero-based result offset.'),

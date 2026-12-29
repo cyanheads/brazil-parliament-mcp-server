@@ -7,7 +7,7 @@ import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { stageSchema } from '../../../services/bills/bill-stage.js';
 import { getBill } from '../../../services/bills/get-bill.js';
 import { optionalDecimalInput } from '../shared/input-format.js';
-import { formatResult } from '../shared/page.js';
+import { formatResult, listInputs } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
 const chamber = z.enum(['camara', 'senado']);
@@ -27,12 +27,19 @@ export const getBillTool = tool('brparl_get_bill', {
       .string()
       .optional()
       .describe(
-        'Bill citation such as PL 2338/2023 or PL2338/2023, or an exact Câmara selector from bill search such as camara:2645231. Use a space after a type containing digits.',
+        'Bill citation such as PL 2338/2023 or PL2338/2023, or an exact Câmara selector from bill search such as camara:2645231. MP is an alias for MPV. Use a space after a type containing digits.',
       ),
     include_related: z
       .boolean()
       .default(true)
       .describe('Include related and attached bill lists for each stage.'),
+    related_type: z
+      .string()
+      .optional()
+      .describe(
+        'Filter related bills by exact document abbreviation, ignoring case and surrounding spaces (e.g. EMP, SBT-A or RQS). Adds published Câmara numbers, summaries and presentation dates. Requires include_related.',
+      ),
+    ...listInputs('authors, related bills and attachments on each stage'),
     include_rapporteurs: z
       .boolean()
       .default(false)
@@ -93,15 +100,24 @@ export const getBillTool = tool('brparl_get_bill', {
     notice: z
       .string()
       .optional()
-      .describe('Applied history limit if the requested limit was capped.'),
+      .describe(
+        'Capped limits, next list_offset by stage and list, and available types when no related document matches.',
+      ),
     has_more: z
       .boolean()
       .nullable()
       .describe(
-        'Whether another history page is known for any stage, or null when only incomplete histories prevent a determination.',
+        'True if any stage has more history or list rows, false when exhausted, or null when history or a requested list is unavailable and no continuation is known.',
       ),
   },
   errors: [
+    {
+      reason: 'related_type_conflict',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'A related_type filter is set with include_related false.',
+      recovery: 'Remove related_type or set include_related to true.',
+      thrownBy: 'service',
+    },
     {
       reason: 'identifier_format',
       code: JsonRpcErrorCode.ValidationError,
@@ -126,11 +142,9 @@ export const getBillTool = tool('brparl_get_bill', {
     },
   ],
   async handler(input, ctx) {
-    const { notice, ...bill } = await getBill(ctx, input);
+    const { notice, has_more, ...bill } = await getBill(ctx, input);
     if (notice) ctx.enrich.notice(notice);
-    const hasMore = bill.stages.some((stage) => stage.next_history_offset !== null);
-    const unknown = bill.stages.some((stage) => stage.history_total === null);
-    ctx.enrich({ has_more: hasMore || (unknown ? null : false) });
+    ctx.enrich({ has_more });
     ctx.enrich({ attribution: sourceCredit(bill.sources) });
     return bill;
   },

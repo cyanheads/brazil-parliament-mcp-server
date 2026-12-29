@@ -3,18 +3,25 @@ import type { Context } from '@cyanheads/mcp-ts-core';
 import { serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import type { BillRow } from '../bills/bill-record.js';
 import { camaraGet } from '../parliament-client.js';
-import { camaraPage } from '../shared/camara-pages.js';
+import { camaraPage, camaraPages } from '../shared/camara-pages.js';
 import { plusMonths } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
-import { camaraVoteCollection, camaraVoteRow } from './vote-records.js';
+import { camaraVoteCollection, camaraVoteRecord, camaraVoteRow } from './vote-records.js';
 import type { VoteRow } from './vote-row.js';
 
-// Câmara `/votacoes` treats `dataFim` as midnight (`00:00:00`), dropping end-day votes unless
-// queried through the following day. Ordering by `data` keeps rows strictly monotonic by calendar
-// day so leading next-day rows can be skipped before computing totals and offsets.
-const dateSort = { ordenarPor: 'data', ordem: 'desc' };
-const billSort = { ordenarPor: 'dataHoraRegistro', ordem: 'desc' };
+const registrationSort = { ordenarPor: 'dataHoraRegistro', ordem: 'desc' };
 const size = 100;
+type RegisteredVote = ReturnType<typeof camaraVoteRecord>;
+const byId = new Intl.Collator('en', { numeric: true });
+
+/** Source order can change even on an unchanged page of tied registrations. */
+function compareRegistrations(a: RegisteredVote, b: RegisteredVote) {
+  return (
+    (b.registeredAt ?? '').localeCompare(a.registeredAt ?? '') ||
+    b.row.date.localeCompare(a.row.date) ||
+    byId.compare(b.row.id, a.row.id)
+  );
+}
 
 function shiftDay(isoDate: string, days: number): string {
   const day = new Date(`${isoDate}T00:00:00Z`);
@@ -43,26 +50,61 @@ async function segment(
   limit: number,
   signal: AbortSignal,
 ) {
+  // dataFim cuts off at midnight. Search through the following day and filter by vote date.
   const query = {
-    ...dateSort,
+    ...registrationSort,
     dataInicio: segStart,
     dataFim: nextDay(segEnd),
     ...(body !== undefined && { idOrgao: body }),
   };
-  type LoadedPage = Awaited<ReturnType<typeof camaraPage<VoteRow>>>;
-  const pages = new Map<number, LoadedPage>();
-  const load = async (page: number): Promise<LoadedPage> => {
-    const cached = pages.get(page);
-    if (cached) return cached;
-    const loaded = await camaraPage(ctx, '/votacoes', query, camaraVoteRow, {
-      page,
-      size,
+  const inRange = ({ row }: RegisteredVote) => row.date >= segStart && row.date <= segEnd;
+  const orderedRows = (records: RegisteredVote[]) =>
+    records
+      .filter(inRange)
+      .sort(compareRegistrations)
+      .map(({ row }) => row);
+  const read = (page: number) =>
+    camaraPage(ctx, '/votacoes', query, camaraVoteRecord, { page, size, signal });
+  const first = await read(1);
+  const rawTotal = first.total;
+  const slice = (rows: VoteRow[]) => ({
+    total: rows.length,
+    items: rows.slice(offset, offset + limit),
+  });
+  if (first.nextPage === null) return slice(orderedRows(first.items));
+
+  /**
+   * Null timestamps sort last and can span several pages in arbitrary order. Read those
+   * segments by unique ID, then order locally. Without a count we need every page anyway.
+   */
+  const readById = async () => {
+    const rows = await cachedProjection(
+      `votes:camara:dates:${segStart}:${segEnd}:${body ?? ''}`,
       signal,
-    });
-    pages.set(page, loaded);
-    return loaded;
+      async (loadSignal) => {
+        const { items, headers } = await camaraPages(
+          ctx,
+          '/votacoes',
+          { ...query, ordenarPor: 'id' },
+          camaraVoteRecord,
+          { signal: loadSignal },
+        );
+        if (new Set(items.map(({ row }) => row.id)).size !== items.length) {
+          throw serviceUnavailable('Câmara /votacoes returned inconsistent vote IDs.');
+        }
+        const data = orderedRows(items);
+        return { data, headers };
+      },
+    );
+    return slice(rows);
   };
-  const validatePage = (page: LoadedPage, index: number, rawTotal: number) => {
+  if (rawTotal === null || first.items.some((r) => !r.registeredAt)) return readById();
+
+  const pages = new Map([[1, first]]);
+  const load = async (index: number) => {
+    const cached = pages.get(index);
+    if (cached) return cached;
+    const page = await read(index);
     const previous = (index - 1) * size;
     if (
       (page.total !== null && page.total !== rawTotal) ||
@@ -71,74 +113,54 @@ async function segment(
     ) {
       throw serviceUnavailable('Câmara /votacoes returned inconsistent page counts.');
     }
+    pages.set(index, page);
+    return page;
   };
+  const lastIndex = Math.ceil(rawTotal / size);
+  const last = await load(lastIndex);
+  if (last.items.some((r) => !r.registeredAt)) return readById();
 
-  const first = await load(1);
-  const rawTotal = first.total;
-  if (rawTotal === null) {
-    // With no total header, the validated links are the only way to count the segment.
-    let current = first;
-    let rawCount = 0;
-    let matchedCount = 0;
-    const items: VoteRow[] = [];
-    for (;;) {
-      if (
-        current.total !== null &&
-        current.nextPage === null &&
-        current.total !== rawCount + current.items.length
-      ) {
-        throw serviceUnavailable('Câmara /votacoes returned inconsistent page counts.');
-      }
-      const inRange = current.items.filter((row) => row.date >= segStart && row.date <= segEnd);
-      const start = Math.max(0, offset - matchedCount);
-      const end = Math.max(0, offset - matchedCount + limit);
-      items.push(...inRange.slice(start, end));
-      matchedCount += inRange.length;
-      rawCount += current.items.length;
-      if (current.nextPage === null) return { total: matchedCount, items };
-      current = await load(current.nextPage);
+  /**
+   * Late registrations interleave with the extra day. Once past it, jump straight
+   * to the requested offset. A tie split across a page edge can change which IDs
+   * arrive together, so rebuild by ID if the split affects the count or this slice.
+   */
+  const items: VoteRow[] = [];
+  let dropped = 0;
+  let scanning = true;
+  for (let index = 1; index <= lastIndex; ) {
+    const page = await load(index);
+    const ordered = page.items.toSorted(compareRegistrations);
+    const firstTime = ordered[0]?.registeredAt;
+    const lastTime = ordered.at(-1)?.registeredAt;
+    if (!firstTime || !lastTime) return readById();
+    const visible = ordered.filter(inRange);
+    if (!scanning && visible.length !== ordered.length) {
+      throw serviceUnavailable('Câmara /votacoes returned rows outside the requested date order.');
     }
-  }
-  if (rawTotal === 0) return { total: 0, items: [] };
+    const from = Math.max(0, offset + dropped - (index - 1) * size);
+    const selected = visible.slice(from, from + limit - items.length);
+    dropped += ordered.length - visible.length;
+    scanning = lastTime >= query.dataFim;
 
-  // Skip leading rows from `nextDay(segEnd)`; page 1 is reused from the local map.
-  let skip = 0;
-  let scanPage = 1;
-  for (;;) {
-    const current = await load(scanPage);
-    if (scanPage > 1) validatePage(current, scanPage, rawTotal);
-    const firstInRange = current.items.findIndex((row) => row.date <= segEnd);
-    if (firstInRange !== -1) {
-      skip += firstInRange;
-      break;
-    }
-    skip += current.items.length;
-    if (current.nextPage === null) break;
-    scanPage = current.nextPage;
-  }
+    if (
+      index > 1 &&
+      selected[0]?.registeredAt === firstTime &&
+      (await load(index - 1)).items.at(-1)?.registeredAt === firstTime
+    )
+      return readById();
+    if (
+      index < lastIndex &&
+      (scanning || selected.at(-1)?.registeredAt === lastTime) &&
+      (await load(index + 1)).items[0]?.registeredAt === lastTime
+    )
+      return readById();
 
-  const matchedTotal = rawTotal - skip;
-  if (offset >= matchedTotal || limit === 0) return { total: matchedTotal, items: [] };
-  const end = Math.min(offset + limit, matchedTotal);
-  const rawStart = skip + offset;
-  const rawEnd = skip + end;
-  const firstIndex = Math.floor(rawStart / size) + 1;
-  const lastIndex = Math.floor((rawEnd - 1) / size) + 1;
-  const [initial, following] = await Promise.all([
-    load(firstIndex),
-    lastIndex > firstIndex ? load(lastIndex) : undefined,
-  ]);
-  validatePage(initial, firstIndex, rawTotal);
-  if (following) validatePage(following, lastIndex, rawTotal);
-  const start = rawStart % size;
-  const items = [...initial.items, ...(following?.items ?? [])].slice(
-    start,
-    start + (rawEnd - rawStart),
-  );
-  if (items.some((row) => row.date > segEnd || row.date < segStart)) {
-    throw serviceUnavailable('Câmara /votacoes returned rows outside the requested date order.');
+    items.push(...selected.map(({ row }) => row));
+    if (!scanning && (items.length === limit || offset >= rawTotal - dropped)) break;
+    index = scanning ? index + 1 : Math.max(index + 1, Math.floor((offset + dropped) / size) + 1);
   }
-  return { total: matchedTotal, items };
+  return { total: rawTotal - dropped, items };
 }
 
 /** Page nonoverlapping ranges (at most 3 calendar months including nextDay) newest-first. */
@@ -187,7 +209,7 @@ export async function camaraDateVotes(
 export function camaraBillVotes(ctx: Context, bill: BillRow, signal: AbortSignal) {
   const path = `/proposicoes/${bill.id}/votacoes`;
   return cachedProjection(`votes:camara:bill:${bill.id}`, signal, async (signal) => {
-    const { data, headers } = await camaraGet(ctx, path, billSort, { signal });
+    const { data, headers } = await camaraGet(ctx, path, registrationSort, { signal });
     return { data: camaraVoteCollection(data, camaraVoteRow, `Câmara ${path}`), headers };
   });
 }

@@ -76,6 +76,7 @@ const proposition = z.object({
 const camaraWire = z.object({
   id: z.string(),
   data: date,
+  dataHoraRegistro: upstreamText,
   idOrgao: upstreamId,
   siglaOrgao: upstreamText,
   uriOrgao: upstreamText,
@@ -103,8 +104,8 @@ export function camaraVoteBill(value: unknown): z.infer<typeof voteBillSchema> {
   };
 }
 
-/** Normalize a Câmara vote without extrapolating from the description. */
-export function camaraVoteRow(data: unknown): VoteRow {
+/** Keep registration metadata private to date paging. Some historical votes have no timestamp. */
+export function camaraVoteRecord(data: unknown) {
   const raw = voteDecode(camaraWire, data, 'Câmara /votacoes');
   const identity = voteIdentity('camara', raw.id);
   if (!identity) throw upstreamShapeError('Câmara /votacoes returned an invalid vote ID.');
@@ -112,7 +113,7 @@ export function camaraVoteRow(data: unknown): VoteRow {
   const object = raw.proposicaoObjeto;
   const structured = typeof object === 'object' ? camaraVoteBill(object) : undefined;
   const itemId = structured?.id ?? lastId(raw.uriProposicaoObjeto) ?? identity.first;
-  return {
+  const row: VoteRow = {
     chamber: 'camara',
     id: identity.id,
     date: raw.data,
@@ -126,6 +127,12 @@ export function camaraVoteRow(data: unknown): VoteRow {
     },
     source_url: `${voteSources.camara}/${identity.id}`,
   };
+  return { row, registeredAt: raw.dataHoraRegistro };
+}
+
+/** Normalize a Câmara vote without extrapolating from the description. */
+export function camaraVoteRow(data: unknown): VoteRow {
+  return camaraVoteRecord(data).row;
 }
 
 const senateMember = z.object({

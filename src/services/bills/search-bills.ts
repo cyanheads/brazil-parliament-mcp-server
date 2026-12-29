@@ -3,14 +3,14 @@
  * @module services/bills/search-bills
  */
 import type { Context } from '@cyanheads/mcp-ts-core';
-import { serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
+import { McpError, serviceUnavailable, validationError } from '@cyanheads/mcp-ts-core/errors';
 import {
   type Chamber,
   type Coverage,
   clampLimit,
   type Page,
 } from '../../mcp-server/tools/shared/page.js';
-import { isTransient, startOperation } from '../parliament-client.js';
+import { isTransient, type ParliamentQuery, startOperation } from '../parliament-client.js';
 import { camaraPage, camaraPages } from '../shared/camara-pages.js';
 import { BRAZILIAN_UF, plusMonths } from '../shared/parliament-wire.js';
 import {
@@ -113,6 +113,42 @@ async function camaraBills(
 const noResults =
   'Try Portuguese keywords, specify the identifier year for older bills, or call brparl_list_reference with topic=bill_types.';
 
+const maxSenateTerms = 10;
+const keywordRejection =
+  'Senado rejected the keyword request (HTTP 400). Try different keywords or remove the keyword filter.';
+
+/** Keep a decimal comma inside a Senado term. Câmara interprets every comma as OR. */
+function senateTerms(keywords: string | undefined) {
+  if (!keywords?.includes(',')) return [keywords];
+  const terms = new Set<string>();
+  for (const part of keywords.split(/(?<!\d),|,(?!\d)/u)) {
+    const term = part.trim();
+    if (term) terms.add(term);
+  }
+  if (!terms.size) {
+    throw validationError('Pass a keyword between commas in brparl_search_bills.', {
+      reason: 'keywords_empty',
+    });
+  }
+  return [...terms];
+}
+
+async function senateMatches(
+  ctx: Context,
+  query: ParliamentQuery,
+  terms: (string | undefined)[],
+  signal: AbortSignal,
+) {
+  const load = (termo: string | undefined) => senateBillRows(ctx, { ...query, termo }, signal);
+  if (terms.length === 1) return load(terms[0]);
+  // Stop at the first failure. A partial union cannot establish totals or page alignment.
+  const unique = new Map<string, BillRow>();
+  for (const term of terms) {
+    for (const row of await load(term)) unique.set(row.id, row);
+  }
+  return [...unique.values()];
+}
+
 const doubleQuotesAndSpace = /["\u{201C}\u{201D}\u{00AB}\u{00BB}\s]+/gu;
 
 /** Replace double-quote characters with spaces, collapse whitespace, and trim. */
@@ -141,12 +177,13 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const { chamber, offset } = input;
   const { limit, notice } = clampLimit(input.limit, 25, 100);
   const typeText = input.type?.trim();
-  const type = typeText ? parseBillType(typeText) : undefined;
+  const type = typeText ? parseBillType(typeText, 'caller') : undefined;
   const numberText = input.number?.trim();
   const billNumber = numberText ? parseBillNumber(numberText) : undefined;
   const number = billNumber?.number;
   const reissue = billNumber?.reissue;
   const keywords = normalizeBillTextFilter(input.keywords, 'keywords');
+  const terms = senateTerms(keywords);
   const author = normalizeBillTextFilter(input.author, 'author');
   const authorIdText = input.author_id?.trim();
   const authorId = positiveId(authorIdText);
@@ -250,6 +287,12 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
   const coverage: Coverage[] = [];
   const sources: string[] = [];
   const notices = notice ? [notice] : [];
+  if (senadoSupported && terms.length > maxSenateTerms) {
+    const skipped = terms.splice(maxSenateTerms);
+    notices.push(
+      `Senado searches the first ${maxSenateTerms} alternatives. Skipped ${skipped.join(', ')}.`,
+    );
+  }
   const referenceScope = { ...(authorId && { author_id: authorId }), ...(subject && { subject }) };
   const camaraScope = {
     ...referenceScope,
@@ -263,11 +306,26 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     ...(normYear !== undefined && { norm_year: normYear }),
   };
   const failures: unknown[] = [];
+  let keywordFailure: McpError | undefined;
   async function read<T>(load: () => Promise<T>): Promise<T | undefined> {
     try {
       return await load();
     } catch (error) {
       ctx.signal.throwIfAborted();
+      if (
+        keywords &&
+        error instanceof McpError &&
+        error.data?.source === 'senado' &&
+        error.data.route === 'processo' &&
+        typeof error.data.status === 'number'
+      ) {
+        keywordFailure =
+          error.data.status === 400
+            ? new McpError(error.code, keywordRejection, error.data, { cause: error })
+            : error;
+        failures.push(keywordFailure);
+        return undefined;
+      }
       if (!isTransient(error)) throw error;
       failures.push(error);
       return undefined;
@@ -301,13 +359,12 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     senadoSupported
       ? read(async () =>
           (
-            await senateBillRows(
+            await senateMatches(
               ctx,
               {
                 sigla: type,
                 numero: number,
                 ano: year,
-                termo: keywords,
                 autor: author,
                 codigoParlamentarAutor: authorId,
                 codAssuntoEspecifico: subject,
@@ -317,6 +374,7 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
                 dataFimApresentacao: end,
                 tramitando: senateProgress === undefined ? undefined : senateProgress ? 'S' : 'N',
               },
+              terms,
               signal,
             )
           )
@@ -348,7 +406,7 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     });
     sources.push(billSources.senado);
   } else if (both) coverage.push({ chamber: 'senado', status: 'unsupported_filter', total: null });
-  if (!camara && !senate) throw failures[0];
+  if (!camara && !senate) throw keywordFailure ?? failures[0];
 
   const unknownAlignment = camaraSupported && !camara;
   const senateOffset = Math.max(0, offset - (camara?.total ?? 0));
@@ -365,6 +423,15 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
     if (unknownAlignment && senate && offset > 0) continuation = { chamber: 'senado', offset: 0 };
     else if (senate && next < senate.length) continuation = { chamber: 'senado', offset: next };
     else if (camara && next < camara.total) continuation = { chamber: 'camara', offset: next };
+  }
+  if (keywords) {
+    const empty = coverage
+      .filter((entry) => entry.status === 'ok' && entry.total === 0)
+      .map((entry) => (entry.chamber === 'camara' ? 'Câmara' : 'Senado'));
+    if (empty.length)
+      notices.push(
+        `${empty.join(' and ')} returned no matches. Try the singular or plural form, or list alternatives separated by commas.`,
+      );
   }
   if (total === 0) {
     if (normScope)
@@ -392,6 +459,7 @@ export async function searchBills(ctx: Context, input: BillSearch): Promise<Page
       'Câmara is unavailable. Restart at offset 0 with chamber=senado to page Senado results.',
     );
   // A surviving failure means one chamber of a combined search answered and the other did not.
+  else if (keywordFailure?.data?.status === 400) notices.push(keywordRejection);
   else if (failures.length)
     notices.push(
       `${camara ? 'Senado' : 'Câmara'} is temporarily unavailable. Coverage identifies the available results.`,

@@ -151,7 +151,7 @@ const sectionsSchema = z.strictObject({
   history: sectionSchemas.history.optional().describe('Published deputy status observations'),
   committees: sectionSchemas.committees
     .optional()
-    .describe('Published parliamentary body memberships'),
+    .describe('Page of distinct parliamentary body memberships in source order'),
   party_history: sectionSchemas.party_history
     .optional()
     .describe('Published party observations or affiliation intervals'),
@@ -334,6 +334,10 @@ const deputyCommittee = object({
   dataFim: optionalText,
 });
 
+function distinctMemberships(rows: NonNullable<Sections['committees']>) {
+  return [...new Map(rows.map((row) => [JSON.stringify(row), row])).values()];
+}
+
 async function deputyCommittees(
   ctx: Context,
   signal: AbortSignal,
@@ -361,10 +365,7 @@ async function deputyCommittees(
         },
         { signal: loadSignal },
       );
-      const unique = new Map(
-        response.items.map((membership) => [JSON.stringify(membership), membership]),
-      );
-      return { data: [...unique.values()], headers: response.headers };
+      return { data: distinctMemberships(response.items), headers: response.headers };
     },
   );
   return { committees };
@@ -491,14 +492,16 @@ async function senatorSection(
     case 'committees': {
       const rows = await cachedRead(ctx, signal, 'senado', path, committeeRows);
       return {
-        committees: rows.map((row) => ({
-          id: row.IdentificacaoComissao.CodigoComissao,
-          sigla: row.IdentificacaoComissao.SiglaComissao,
-          name: row.IdentificacaoComissao.NomeComissao,
-          participation: row.DescricaoParticipacao,
-          from: row.DataInicio,
-          to: row.DataFim,
-        })),
+        committees: distinctMemberships(
+          rows.map((row) => ({
+            id: row.IdentificacaoComissao.CodigoComissao,
+            sigla: row.IdentificacaoComissao.SiglaComissao,
+            name: row.IdentificacaoComissao.NomeComissao,
+            participation: row.DescricaoParticipacao,
+            from: row.DataInicio,
+            to: row.DataFim,
+          })),
+        ),
       };
     }
     case 'party_history': {

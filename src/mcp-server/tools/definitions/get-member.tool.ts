@@ -7,7 +7,7 @@ import {
   memberSections,
 } from '../../../services/members/member-detail.js';
 import { startOperation } from '../../../services/parliament-client.js';
-import { formatResult } from '../shared/page.js';
+import { formatResult, listInputs, listPage } from '../shared/page.js';
 import { attribution, sourceCredit } from '../shared/source-credit.js';
 
 /** Resolve one parliamentary ID and read its selected supplementary records. */
@@ -21,6 +21,7 @@ export const getMemberTool = tool('brparl_get_member', {
     openWorldHint: true,
   },
   input: z.strictObject({
+    ...listInputs('requested committee memberships'),
     chamber: z.enum(['camara', 'senado']).describe('Chamber that issued the member ID'),
     id: z
       .string()
@@ -39,10 +40,19 @@ export const getMemberTool = tool('brparl_get_member', {
   output: memberResultSchema,
   enrichment: {
     attribution,
+    has_more: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe(
+        'Whether more committee memberships remain, or null if unavailable. Returned for a found member when committees and list_limit or list_offset are requested.',
+      ),
     notice: z
       .string()
       .optional()
-      .describe('Unavailable supplementary section names when the core profile is available'),
+      .describe(
+        'Unavailable supplementary sections, committee total, applied cap and next list_offset when more memberships remain.',
+      ),
   },
   errors: [
     {
@@ -53,13 +63,30 @@ export const getMemberTool = tool('brparl_get_member', {
       thrownBy: 'service',
     },
   ],
-  async handler({ chamber, id, sections }, ctx) {
+  async handler(input, ctx) {
+    const { chamber, id, sections } = input;
     const result = await getMember(ctx, startOperation(ctx), chamber, id, sections);
+    const notices: string[] = [];
     const unavailable = result.member?.section_coverage
       .filter((entry) => entry.status === 'unavailable')
       .map((entry) => entry.section);
     if (unavailable?.length)
-      ctx.enrich.notice(`Some supplementary sources were unavailable (${unavailable.join(', ')}).`);
+      notices.push(`Some supplementary sources were unavailable (${unavailable.join(', ')}).`);
+    const records = result.member?.sections;
+    if (records && sections.includes('committees')) {
+      const { start, end, notice } = listPage(input);
+      if (notice) notices.push(notice);
+      const hasMore = records.committees ? records.committees.length > end : null;
+      if (input.list_limit !== undefined || input.list_offset !== undefined) {
+        ctx.enrich({ has_more: hasMore });
+      }
+      if (records.committees) {
+        notices.push(`committees: ${records.committees.length} total.`);
+        if (hasMore) notices.push(`Continue with list_offset=${end}.`);
+        records.committees = records.committees.slice(start, end);
+      }
+    }
+    if (notices.length) ctx.enrich.notice(notices.join(' '));
     ctx.enrich({ attribution: sourceCredit(result.sources) });
     return result;
   },
