@@ -23,10 +23,21 @@ const cpfB = '99011111101';
 const member = { chamber: 'camara', member_id: '9001', year: 2019, month: 6 } as const;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
   fetchMock.mockReset().mockRejectedValue(new Error('Unexpected request'));
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
+    if (url.pathname === '/api/v2/legislaturas')
+      return Response.json({
+        dados: [{ id: 57, dataInicio: '2023-02-01', dataFim: '2027-01-31' }],
+      });
+    return fetchMock(url, init);
+  });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it('aggregates all filtered pages in exact cents before applying the requested cap and offset', async () => {
   const next = '/api/v2/deputados/9001/despesas?pagina=2&itens=100';
@@ -77,6 +88,7 @@ it('aggregates all filtered pages in exact cents before applying the requested c
     {
       ano: '2019',
       mes: '6',
+      idLegislatura: '53,54,55,56,57',
       ordenarPor: 'dataDocumento',
       ordem: 'DESC',
       pagina: '1',
@@ -85,6 +97,7 @@ it('aggregates all filtered pages in exact cents before applying the requested c
     {
       ano: '2019',
       mes: '6',
+      idLegislatura: '53,54,55,56,57',
       ordenarPor: 'dataDocumento',
       ordem: 'DESC',
       pagina: '2',
@@ -445,18 +458,18 @@ it('flags a possible Câmara sign discrepancy beyond the requested page even whe
   expect(first.data).toMatchObject({
     total: 103,
     next_offset: 1,
-    grand_total: '9.11',
+    grand_total: '9.31',
     totals_by_type: [
       { type: null, count: 101, amount: '10.21' },
-      { type: 'Papel', count: 2, amount: '-1.10' },
+      { type: 'Papel', count: 2, amount: '-0.90' },
     ],
-    totals_by_supplier: [{ supplier: receipt.nomeFornecedor, count: 103, amount: '9.11' }],
+    totals_by_supplier: [{ supplier: receipt.nomeFornecedor, count: 103, amount: '9.31' }],
     computed_totals: computedTotals,
     items: [{ amount: '0.10' }],
     notice: expect.stringContaining('gross less disallowed'),
   });
   expect(first.text).toContain('possible sign discrepancies');
-  expect(first.text).toContain('API’s reported amounts');
+  expect(first.text).toContain('net_amount retains the API’s published sign');
   expect(first.text).toContain('computed_totals');
   expect(first.text).toContain('gross_minus_disallowed');
   expect(first.text).toContain('"10.10"');
@@ -465,9 +478,9 @@ it('flags a possible Câmara sign discrepancy beyond the requested page even whe
   expect(first.text).toContain('gross less disallowed');
   const last = success(await runToolContract(searchExpensesTool, { ...input, offset: 100 }));
   expect(last.data).toMatchObject({
-    grand_total: '9.11',
+    grand_total: '9.31',
     computed_totals: computedTotals,
-    items: [{ amount: '-0.10', net_amount: '-0.10' }],
+    items: [{ amount: '0.10', net_amount: '-0.10' }],
     notice: expect.stringContaining('possible sign discrepancies'),
   });
   expect(last.text).toContain('"-0.10"');
@@ -671,7 +684,10 @@ it('keeps the exact member-scoped keys and values in both chambers', async () =>
     coverage: [
       { chamber: 'camara', status: 'ok', total: 2, applied_scope: { year: 2019, month: 6 } },
     ],
-    sources: ['https://dadosabertos.camara.leg.br/api/v2/deputados/9040/despesas'],
+    sources: [
+      'https://dadosabertos.camara.leg.br/api/v2/deputados/9040/despesas',
+      'https://dadosabertos.camara.leg.br/api/v2/legislaturas',
+    ],
     attribution: 'Câmara dos Deputados',
   });
   for (const { text } of [senado, camara])
@@ -1102,14 +1118,14 @@ it('characterizes unfiltered multi-page Câmara aggregation, sign discrepancy to
     total: 105,
     limit: 2,
     next_offset: 2,
-    grand_total: '-12124.24',
+    grand_total: '10923.92',
     totals_by_type: [
       {
         type: 'MANUTENÇÃO DE ESCRITÓRIO DE APOIO À ATIVIDADE PARLAMENTAR',
         count: 98,
-        amount: '-11059.61',
+        amount: '11059.61',
       },
-      { type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '-464.47' },
+      { type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '464.47' },
       { type: 'PASSAGEM AÉREA - SIGEPA', count: 2, amount: '-1360.16' },
       {
         type: 'LOCAÇÃO DE VEÍCULOS AUTOMOTORES OU FRETAMENTO DE EMBARCAÇÕES ',
@@ -1140,7 +1156,7 @@ it('characterizes unfiltered multi-page Câmara aggregation, sign discrepancy to
     coverage: [{ chamber: 'camara', status: 'ok', total: 105, applied_scope: { year: 2025 } }],
     notice: expect.stringContaining('possible sign discrepancies'),
   });
-  expect(first.text).toContain('"-12124.24"');
+  expect(first.text).toContain('"-100.00"');
   expect(first.text).toContain('"10923.92"');
   expect(JSON.stringify(first)).not.toMatch(/990(?:000000|111111)01/);
   expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -1185,18 +1201,19 @@ it('filters Câmara receipts by expense_type, reuses the redacted cache across c
     total: 2,
     limit: 1,
     next_offset: 1,
-    grand_total: '-464.47',
+    grand_total: '464.47',
     items: [
       {
         type: 'COMBUSTÍVEIS E LUBRIFICANTES.',
         supplier: 'posto expresso amazonas',
-        amount: '-234.37',
+        amount: '234.37',
+        net_amount: '-234.37',
       },
     ],
-    totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '-464.47' }],
+    totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '464.47' }],
     totals_by_supplier: [
-      { supplier: 'posto expresso amazonas', count: 1, amount: '-234.37' },
-      { supplier: 'RABELO DERIVADOS DE PETROLEO LTDA', count: 1, amount: '-230.10' },
+      { supplier: 'posto expresso amazonas', count: 1, amount: '234.37' },
+      { supplier: 'RABELO DERIVADOS DE PETROLEO LTDA', count: 1, amount: '230.10' },
     ],
     computed_totals: {
       basis: 'gross_minus_disallowed',
@@ -1213,7 +1230,7 @@ it('filters Câmara receipts by expense_type, reuses the redacted cache across c
     ],
     notice: expect.stringContaining('possible sign discrepancies'),
   });
-  expect(fuel.text).toContain('"-464.47"');
+  expect(fuel.text).toContain('"-234.37"');
   expect(fuel.text).toContain('"464.47"');
   expect(fuel.text).toContain('"combustiveis"');
   expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -1318,8 +1335,8 @@ it('filters Câmara receipts by expense_type, reuses the redacted cache across c
   expect(fuelAgain.data).toMatchObject({
     total: 2,
     items: [],
-    grand_total: '-464.47',
-    totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '-464.47' }],
+    grand_total: '464.47',
+    totals_by_type: [{ type: 'COMBUSTÍVEIS E LUBRIFICANTES.', count: 2, amount: '464.47' }],
     notice: expect.stringContaining('past the last receipt'),
   });
   for (const blank of [undefined, '', '   ']) {
@@ -1336,7 +1353,7 @@ it('filters Câmara receipts by expense_type, reuses the redacted cache across c
       total: 105,
       limit: 100,
       next_offset: 100,
-      grand_total: '-12124.24',
+      grand_total: '10923.92',
       computed_totals: { basis: 'gross_minus_disallowed', grand_total: '10923.92' },
       coverage: [{ applied_scope: { year: 2025 } }],
     });
@@ -1391,7 +1408,7 @@ it('serves unfiltered-then-filtered Câmara calls in reverse order from the same
       limit: 1,
     }),
   );
-  expect(full.data).toMatchObject({ total: 105, grand_total: '-12124.24' });
+  expect(full.data).toMatchObject({ total: 105, grand_total: '10923.92' });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 
   const office = success(
@@ -1405,7 +1422,7 @@ it('serves unfiltered-then-filtered Câmara calls in reverse order from the same
   );
   expect(office.data).toMatchObject({
     total: 98,
-    grand_total: '-11059.61',
+    grand_total: '11059.61',
     computed_totals: { grand_total: '11059.61' },
     coverage: [{ applied_scope: { year: 2025, expense_type: 'manutencao de escritorio' } }],
   });
@@ -1417,7 +1434,7 @@ it('serves unfiltered-then-filtered Câmara calls in reverse order from the same
       limit: 1,
     }),
   );
-  expect(again.data).toMatchObject({ total: 105, grand_total: '-12124.24' });
+  expect(again.data).toMatchObject({ total: 105, grand_total: '10923.92' });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 
   // Default 6-month window echoes both window and expense_type.

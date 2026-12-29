@@ -18,7 +18,7 @@ import {
   upstreamShapeError,
   wrapped,
 } from '../shared/parliament-wire.js';
-import { cachedProjection } from '../shared/projection-cache.js';
+import { cachedProjection, projectionFreshness } from '../shared/projection-cache.js';
 import { voteGlossary, votePositions } from './vote-positions.js';
 
 export const referenceTopics = [
@@ -223,6 +223,32 @@ function camaraList<T extends z.ZodType>(
   );
 }
 
+/** The published calendar can end at the current term. Recheck on a new Brasília day. */
+function camaraCalendar(ctx: Context, signal: AbortSignal) {
+  const day = brasiliaDay();
+  const path = '/legislaturas';
+  const schema = object({ id, dataInicio: text, dataFim: text });
+  return cachedProjection(`camara:reference:${path}:${day}`, signal, async (loadSignal) => {
+    const { items, headers } = await camaraPages(
+      ctx,
+      path,
+      {},
+      (row) => decode(schema, row, path),
+      { signal: loadSignal },
+    );
+    // If publication lags, retry on demand without caching the gap for a full day.
+    const ttl = projectionFreshness(headers);
+    if (
+      typeof ttl === 'number' &&
+      ttl > 120 &&
+      !items.some((row) => row.dataInicio <= day && day <= row.dataFim)
+    ) {
+      headers.set('cache-control', 'max-age=120');
+    }
+    return { data: items, headers };
+  });
+}
+
 const chamberFacts: Record<Chamber, Row> = {
   camara: {
     chamber: 'camara',
@@ -337,13 +363,7 @@ async function camaraReferences(
       ];
     }
     case 'legislatures': {
-      const rows = await camaraList(
-        ctx,
-        signal,
-        '/legislaturas',
-        object({ id, dataInicio: text, dataFim: text }),
-        {},
-      );
+      const rows = await camaraCalendar(ctx, signal);
       return rows.map((row) => ({
         chamber: 'camara',
         code: row.id,

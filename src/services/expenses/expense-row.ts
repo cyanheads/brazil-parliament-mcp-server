@@ -27,10 +27,17 @@ export const expenseRow = z.object({
     .optional()
     .describe('Number on the supporting document, with a formatted CPF masked.'),
   document_url: z.string().optional().describe('Câmara supporting document URL.'),
-  amount: z.string().describe('Net or reimbursed amount in BRL, with two decimal places.'),
+  amount: z
+    .string()
+    .describe(
+      'Spending in BRL, with Câmara reimbursement signs adjusted and ticket credits preserved.',
+    ),
   gross_amount: z.string().optional().describe('Gross Câmara document amount in BRL.'),
   disallowed_amount: z.string().optional().describe('Câmara disallowed amount in BRL.'),
-  net_amount: z.string().optional().describe('Net Câmara reimbursement in BRL.'),
+  net_amount: z
+    .string()
+    .optional()
+    .describe('Published Câmara valorLiquido in BRL, rounded to cents with its original sign.'),
   details: z
     .string()
     .optional()

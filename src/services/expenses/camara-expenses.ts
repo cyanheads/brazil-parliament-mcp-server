@@ -5,11 +5,11 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { notFound } from '@cyanheads/mcp-ts-core/errors';
 import { isNotFound } from '../parliament-client.js';
+import { currentLegislature } from '../reference/reference-service.js';
 import { camaraPages } from '../shared/camara-pages.js';
-import { upstreamShapeError } from '../shared/parliament-wire.js';
+import { brasiliaDay, fold, upstreamShapeError } from '../shared/parliament-wire.js';
 import { cachedProjection } from '../shared/projection-cache.js';
 import {
-  brl,
   brlCents,
   type ExpenseRow,
   foldExpenseType,
@@ -49,12 +49,30 @@ interface CamaraReceipt {
   supplierKey: string;
 }
 
+// Older CEAP telephone bills carry sub-cent amounts. Round decimal ties away from zero.
+const cents = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+  signDisplay: 'negative',
+});
+
+/** Ticket credits keep their sign. Postal and telephone charges can also have negative gross. */
+function spendingAmount(s: z.infer<typeof receipt>, net: string): string {
+  if (!net.startsWith('-')) return net;
+  const type = s.tipoDespesa && fold(s.tipoDespesa).trim();
+  if (type?.startsWith('PASSAGEM AEREA') && type !== 'PASSAGEM AEREA - REEMBOLSO') return net;
+  return s.valorDocumento > s.valorGlosa || type === 'SERVICOS POSTAIS' || type === 'TELEFONIA'
+    ? net.slice(1)
+    : net;
+}
+
 function decodeReceipt(data: unknown, supplierKeys: Map<string, number>): CamaraReceipt {
   const parsed = receipt.safeParse(data);
   if (!parsed.success)
     throw upstreamShapeError('The Câmara returned an unrecognized CEAP receipt.');
   const s = parsed.data;
-  const net = brl(s.valorLiquido);
+  const net = cents.format(s.valorLiquido);
   const row = {
     chamber: 'camara',
     year: s.ano,
@@ -66,9 +84,9 @@ function decodeReceipt(data: unknown, supplierKeys: Map<string, number>): Camara
     document_type: s.tipoDocumento ?? undefined,
     document_number: s.numDocumento == null ? undefined : maskFormattedCpfs(String(s.numDocumento)),
     document_url: receiptUrl(s.urlDocumento),
-    amount: net,
-    gross_amount: brl(s.valorDocumento),
-    disallowed_amount: brl(s.valorGlosa),
+    amount: spendingAmount(s, net),
+    gross_amount: cents.format(s.valorDocumento),
+    disallowed_amount: cents.format(s.valorGlosa),
     net_amount: net,
   } satisfies CamaraExpenseRow;
   // Raw CPFs only key an opaque projection-local group number; neither raw CPFs nor BigInts enter the cache.
@@ -78,8 +96,18 @@ function decodeReceipt(data: unknown, supplierKeys: Map<string, number>): Camara
   return { row, supplierKey: String(group) };
 }
 
+/** CEAP starts in the 53rd legislature. Bound the generated range by elapsed calendar years. */
+async function ceapLegislatures(ctx: Context, signal: AbortSignal) {
+  const day = brasiliaDay();
+  const current = await currentLegislature(ctx, signal, 'camara', day);
+  const first = 53;
+  if (current < first || current - first > Number(day.slice(0, 4)) - 2007)
+    throw upstreamShapeError('The Câmara returned an invalid current CEAP legislature.');
+  return Array.from({ length: current - first + 1 }, (_, i) => first + i).join(',');
+}
+
 /** Retains only redacted, JSON-serializable receipts in the shared cache. */
-export function camaraReceipts(
+export async function camaraReceipts(
   ctx: Context,
   memberId: string,
   year: number | undefined,
@@ -87,10 +115,13 @@ export function camaraReceipts(
   supplier: string | undefined,
   signal: AbortSignal,
 ): Promise<readonly CamaraReceipt[]> {
+  // Even an explicit term alone replaces the default six-month window.
+  const idLegislatura =
+    year === undefined && month === undefined ? undefined : await ceapLegislatures(ctx, signal);
   // A CPF filter is an individual's identifier: neither this cache nor the HTTP cache keeps it.
   const bypass = supplier?.length === 11;
   return cachedProjection(
-    JSON.stringify(['ceap', memberId, year, month, supplier]),
+    JSON.stringify(['ceap', memberId, year, month, supplier, idLegislatura]),
     signal,
     async (loadSignal) => {
       const supplierKeys = new Map<string, number>();
@@ -100,6 +131,7 @@ export function camaraReceipts(
         {
           ano: year,
           mes: month,
+          idLegislatura,
           cnpjCpfFornecedor: supplier,
           ordenarPor: 'dataDocumento',
           ordem: 'DESC',
@@ -148,6 +180,7 @@ export async function camaraLedger(
   );
   return {
     ledger: quotaLedger(filtered),
+    adjusted: filtered.some(({ row }) => row.amount !== row.net_amount),
     computedTotals: possibleSignDiscrepancy ? computedQuotaTotals(computed) : undefined,
   };
 }

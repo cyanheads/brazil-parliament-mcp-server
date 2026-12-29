@@ -13,6 +13,7 @@ import {
 } from '../../../services/expenses/ceaps.js';
 import { expenseRow, foldExpenseType } from '../../../services/expenses/expense-row.js';
 import { isNotFound, isTransient, startOperation } from '../../../services/parliament-client.js';
+import { referenceSource } from '../../../services/reference/reference-service.js';
 import {
   brasiliaDay,
   camaraBase,
@@ -63,7 +64,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       .max(9999)
       .optional()
       .describe(
-        'Four-digit quota accounting year. In Câmara, omitting both year and month defaults to the last six months, while passing month without year returns that calendar month across multiple years. In Senado, omitting year defaults to the current year.',
+        'Four-digit quota accounting year. Câmara searches span legislatures since 2008 when year or month is given. Month alone matches that month across years. Omit both for the last six months. In Senado, omitting year defaults to the current year.',
       ),
     month: z
       .number()
@@ -83,7 +84,9 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
   output: pageSchema(expenseRow)
     .omit({ notice: true })
     .extend({
-      grand_total: amount,
+      grand_total: amount.describe(
+        'Sum of amount in BRL across all matching receipts before paging.',
+      ),
       totals_by_type: totalsByType,
       computed_totals: z
         .object({
@@ -93,7 +96,7 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
         })
         .optional()
         .describe(
-          'Formula-based Câmara totals for the complete query when a possible sign discrepancy is detected.',
+          'Gross less disallowed across all matching Câmara receipts when a possible sign discrepancy is detected. This formula can differ from reimbursed spending.',
         ),
       totals_by_supplier: z
         .array(
@@ -231,14 +234,19 @@ export const searchExpensesTool = tool('brparl_search_expenses', {
       );
       ledger = result.ledger;
       computedTotals = result.computedTotals;
+      if (result.adjusted)
+        notices.push(
+          'Câmara amount and spending totals count sign-reversed reimbursements as spending. net_amount retains the API’s published sign.',
+        );
       if (computedTotals)
         notices.push(
-          'Câmara receipts show possible sign discrepancies. Signed totals use the API’s reported amounts. Computed totals sum gross less disallowed across all matching receipts.',
+          'Câmara receipts show possible sign discrepancies. computed_totals sums gross less disallowed across all matching receipts and can differ from spending.',
         );
       sources.push(`${camaraBase}/deputados/${member}/despesas`);
       if (input.year === undefined && input.month === undefined) {
         scope.window = 'last six months';
       } else {
+        sources.push(referenceSource('camara', 'legislatures'));
         if (input.year !== undefined) scope.year = input.year;
         if (input.month !== undefined) scope.month = input.month;
         if (input.year === undefined && input.month !== undefined) {

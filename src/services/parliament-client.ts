@@ -77,7 +77,11 @@ const routes: Record<Source, ReadonlyArray<readonly [RegExp, string, readonly st
       page,
     ],
     [/^\/deputados\/\d+\/discursos$/, 'discursos', [...page, ...dates]],
-    [/^\/deputados\/\d+\/despesas$/, 'despesas', [...page, 'ano', 'mes', 'cnpjCpfFornecedor']],
+    [
+      /^\/deputados\/\d+\/despesas$/,
+      'despesas',
+      [...page, 'ano', 'mes', 'idLegislatura', 'cnpjCpfFornecedor'],
+    ],
     [
       /^\/referencias\/(?:proposicoes\/(?:siglaTipo|codSituacao|codTema)|orgaos\/codTipoOrgao|deputados\/(?:tipoDespesa|siglaUF))$/,
       'referencias',
