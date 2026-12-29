@@ -4,10 +4,9 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 
-it('redacts the supplier identifier from opt-in expense failure logs', async () => {
-  const supplierId = '000.000.000-00';
+function startServer(signal: AbortSignal) {
   const entry = new URL('../../src/index.ts', import.meta.url).href;
   const server = spawn(
     'bun',
@@ -18,7 +17,7 @@ it('redacts the supplier identifier from opt-in expense failure logs', async () 
     ],
     {
       cwd: tmpdir(),
-      signal: AbortSignal.timeout(4_000),
+      signal,
       env: {
         PATH: process.env.PATH,
         MCP_TRANSPORT_TYPE: 'stdio',
@@ -27,7 +26,10 @@ it('redacts the supplier identifier from opt-in expense failure logs', async () 
       },
     },
   );
-  const closed = once(server, 'close');
+  const closed = once(server, 'close').then(
+    ([code]) => ({ code }),
+    (error: unknown) => ({ error }),
+  );
   const replies = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   let logs = '';
   server.stderr.setEncoding('utf8').on('data', (chunk: string) => {
@@ -36,6 +38,15 @@ it('redacts the supplier identifier from opt-in expense failure logs', async () 
   const send = (method: string, params?: object, id?: number) => {
     server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
   };
+  return { server, replies, closed, send, logs: () => logs };
+}
+
+let session: ReturnType<typeof startServer>;
+
+// Initialize the actual MCP session before starting the failure-logging exchange.
+beforeEach(async ({ signal }) => {
+  session = startServer(signal);
+  const { server, replies, send } = session;
   try {
     send(
       'initialize',
@@ -50,6 +61,19 @@ it('redacts the supplier identifier from opt-in expense failure logs', async () 
     assert(initialized, 'Missing initialization response');
     expect(JSON.parse(initialized)).toMatchObject({ id: 1, result: {} });
     send('notifications/initialized');
+  } catch (error) {
+    server.kill();
+    await session.closed;
+    throw error;
+  }
+});
+
+it('redacts the supplier identifier from opt-in expense failure logs', {
+  timeout: 4_000,
+}, async () => {
+  const supplierId = '000.000.000-00';
+  const { server, replies, closed, send } = session;
+  try {
     send(
       'tools/call',
       {
@@ -71,9 +95,12 @@ it('redacts the supplier identifier from opt-in expense failure logs', async () 
     expect(response).not.toContain(supplierId);
   } finally {
     server.stdin.end();
-    const [exitCode] = await closed;
-    expect(exitCode, logs).toBe(0);
+    await closed;
   }
+  const result = await closed;
+  if ('error' in result) throw result.error;
+  const logs = session.logs();
+  expect(result.code, logs).toBe(0);
   expect(logs.includes(supplierId)).toBe(false);
   expect(
     logs
