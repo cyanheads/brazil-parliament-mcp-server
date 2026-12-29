@@ -4,7 +4,7 @@ description: Use brparl_* tools to trace Brazilian federal laws back to bills, f
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.2"
+  version: "1.3"
 ---
 
 ## Identifiers
@@ -22,4 +22,4 @@ A Senado record whose label is not a `TYPE NUMBER/YEAR` citation, such as a requ
 
 ## Core chain
 
-Use `brparl_get_bill` to identify the stage relevant to the question. Check `matched_by` when the chamber used a different number. If the stage’s history coverage is `ok`, follow its `next_history_offset` until it is null. If history is unavailable, report the gap. To find individual votes, search under the bill identifier from the relevant stage and open the vote in `brparl_get_vote` with the returned chamber and vote ID. For names across the entire roll, pass `next_offset` as `offset` with the same filters until it is null. If the member section is unavailable, report that gap. The published and counted tallies already cover their full rolls.
+Use `brparl_get_bill` to identify the stage relevant to the question. Check `matched_by` when the chamber used a different number. If the stage’s history coverage is `ok`, follow its `next_history_offset` until it is null. If history is unavailable, report the gap. For signatories or related documents, follow the notice’s `list_offset` separately. `has_more` can remain true after the last history step. To identify destaques or amendments on a Câmara bill, use `related_type` with `DTQ` or `EMP` and keep each document’s `camara:<id>` when the year is missing. To find individual votes, search under the bill identifier from the relevant stage and open the vote in `brparl_get_vote` with the returned chamber and vote ID. For names across the entire roll, pass `next_offset` as `offset` with the same filters until it is null. If the member section is unavailable, report that gap. The published and counted tallies already cover their full rolls.
