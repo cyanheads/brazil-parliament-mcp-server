@@ -1,6 +1,6 @@
 # brazil-parliament-mcp-server - Directory Structure
 
-Generated on: 2026-12-20 18:47:54
+Generated on: 2026-12-29 04:08:36
 
 ```text
 brazil-parliament-mcp-server/
@@ -134,7 +134,6 @@ brazil-parliament-mcp-server/
 │   ├── lint-mcp.ts
 │   ├── lint-packaging.ts
 │   ├── list-skills.ts
-│   ├── prune-musl-packages.ts
 │   ├── release-github.ts
 │   └── tree.ts
 ├── skills/
@@ -198,11 +197,13 @@ brazil-parliament-mcp-server/
 │   │   │   ├── senado-relatoria-8441243.json
 │   │   │   └── senado-relatoria-8783695.json
 │   │   ├── bill-contract.test.ts
+│   │   ├── bill-search-inputs.test.ts
 │   │   ├── bill-selectors.test.ts
 │   │   └── stage-fixtures.ts
 │   ├── expenses/
 │   │   ├── fixtures/
 │   │   │   └── ceaps-2025-sample.json
+│   │   ├── camara-history.test.ts
 │   │   ├── failure-logging.test.ts
 │   │   ├── search-expenses.test.ts
 │   │   └── senate-wide-expenses.test.ts
@@ -239,6 +240,7 @@ brazil-parliament-mcp-server/
 │       │   ├── senado-votacao-comissao-cpipandemia-2021.json
 │       │   ├── senado-votacao-comissao-plc-38-2017.json
 │       │   └── senado-votacao-comissao-plp-68-2024.json
+│       ├── camara-date-votes.test.ts
 │       ├── vote-detail.test.ts
 │       └── vote-search.test.ts
 ├── .dockerignore

@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.3.4](changelog/0.3.x/0.3.4.md) — 2026-12-28
+
+Câmara expense searches recover earlier legislatures and count reimbursements as spending. Date searches keep votes across page boundaries. Bill detail lists and committee memberships now default to 25 rows.
+
 ## [0.3.3](changelog/0.3.x/0.3.3.md) — 2026-12-20
 
 All-committee Senado bill vote search, expense category filtering, vote body and bill-miss notices, speech HTML entity decoding, and mcp-ts-core 0.13.27.
